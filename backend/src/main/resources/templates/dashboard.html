@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VLogger — Vehicle Insights Dashboard</title>
+    <!-- Bootstrap 5 CSS -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <!-- Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Marked.js for proper Markdown rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        :root {
+            --vl-primary: #2563eb;
+            --vl-primary-light: #3b82f6;
+            --vl-primary-dark: #1d4ed8;
+            --vl-accent: #06b6d4;
+            --vl-dark: #0f172a;
+            --vl-dark-alt: #1e293b;
+            --vl-surface: #f1f5f9;
+            --vl-card-bg: #ffffff;
+            --vl-text: #334155;
+            --vl-text-muted: #64748b;
+            --vl-border: #e2e8f0;
+            --vl-success: #10b981;
+            --vl-warning: #f59e0b;
+            --vl-danger: #ef4444;
+            --vl-radius: 16px;
+            --vl-radius-sm: 10px;
+            --vl-shadow: 0 1px 3px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.06);
+            --vl-shadow-lg: 0 4px 6px rgba(0,0,0,0.04), 0 10px 30px rgba(0,0,0,0.1);
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            background: var(--vl-surface);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            color: var(--vl-text);
+            line-height: 1.6;
+            min-height: 100vh;
+        }
+
+        /* Navbar */
+        .vl-navbar {
+            background: linear-gradient(135deg, var(--vl-dark) 0%, var(--vl-dark-alt) 100%);
+            padding: 1rem 2rem;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+        }
+        .vl-navbar .brand {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: #fff;
+            letter-spacing: -0.025em;
+        }
+        .vl-navbar .brand i { color: var(--vl-accent); margin-right: 0.5rem; }
+        .vl-navbar .subtitle {
+            color: rgba(255,255,255,0.5);
+            font-size: 0.85rem;
+            font-weight: 400;
+        }
+
+        /* Main container */
+        .vl-main {
+            max-width: 1440px;
+            margin: 0 auto;
+            padding: 2rem 1.5rem;
+        }
+        @media (min-width: 768px) { .vl-main { padding: 2.5rem 2rem; } }
+        @media (min-width: 1200px) { .vl-main { padding: 3rem 3rem; } }
+
+        /* Cards */
+        .vl-card {
+            background: var(--vl-card-bg);
+            border-radius: var(--vl-radius);
+            box-shadow: var(--vl-shadow);
+            border: 1px solid var(--vl-border);
+            overflow: hidden;
+            transition: box-shadow 0.2s ease;
+        }
+        .vl-card:hover { box-shadow: var(--vl-shadow-lg); }
+        .vl-card-header {
+            padding: 1.25rem 1.5rem;
+            border-bottom: 1px solid var(--vl-border);
+            font-weight: 600;
+            font-size: 0.95rem;
+            color: var(--vl-dark);
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+        .vl-card-header i { color: var(--vl-primary); font-size: 1.1rem; }
+        .vl-card-body { padding: 1.5rem; }
+
+        /* Vehicle selector */
+        .vehicle-select-wrapper {
+            position: relative;
+        }
+        .vehicle-select-wrapper i {
+            position: absolute;
+            left: 1rem;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--vl-primary);
+            font-size: 1.1rem;
+        }
+        .vehicle-select-wrapper select {
+            padding-left: 2.8rem;
+            height: 3.2rem;
+            font-size: 1rem;
+            font-weight: 500;
+            border-radius: var(--vl-radius-sm);
+            border: 2px solid var(--vl-border);
+            transition: border-color 0.2s;
+        }
+        .vehicle-select-wrapper select:focus {
+            border-color: var(--vl-primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+
+        /* Quick insight buttons */
+        .quick-btn {
+            border-radius: 24px;
+            padding: 0.6rem 1.2rem;
+            font-size: 0.85rem;
+            font-weight: 500;
+            border: 1.5px solid var(--vl-border);
+            background: var(--vl-card-bg);
+            color: var(--vl-text);
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            cursor: pointer;
+        }
+        .quick-btn:hover {
+            border-color: var(--vl-primary);
+            color: var(--vl-primary);
+            background: rgba(37, 99, 235, 0.04);
+            transform: translateY(-1px);
+            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.12);
+        }
+        .quick-btn:active { transform: translateY(0); }
+        .quick-btn i { font-size: 0.9rem; }
+
+        /* AI Question input */
+        .ai-input-group {
+            display: flex;
+            gap: 0.75rem;
+            align-items: stretch;
+        }
+        .ai-input-group input {
+            flex: 1;
+            padding: 1rem 1.25rem;
+            font-size: 1rem;
+            border: 2px solid var(--vl-border);
+            border-radius: var(--vl-radius-sm);
+            transition: border-color 0.2s;
+        }
+        .ai-input-group input:focus {
+            outline: none;
+            border-color: var(--vl-primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+        .ai-input-group input::placeholder { color: var(--vl-text-muted); }
+        .btn-ask {
+            padding: 1rem 2rem;
+            background: linear-gradient(135deg, var(--vl-primary) 0%, var(--vl-primary-dark) 100%);
+            color: #fff;
+            border: none;
+            border-radius: var(--vl-radius-sm);
+            font-weight: 600;
+            font-size: 0.95rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            white-space: nowrap;
+        }
+        .btn-ask:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3); }
+        .btn-ask:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+        /* AI Response */
+        .ai-response {
+            margin-top: 1.5rem;
+            padding: 2rem;
+            background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+            border-radius: var(--vl-radius-sm);
+            border: 1px solid var(--vl-border);
+            min-height: 120px;
+            font-size: 0.95rem;
+            line-height: 1.8;
+        }
+        .ai-response.empty {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            color: var(--vl-text-muted);
+        }
+        .ai-response .loading {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            color: var(--vl-primary);
+            font-weight: 500;
+        }
+
+        /* Markdown rendered content */
+        .ai-response h1, .ai-response h2, .ai-response h3, .ai-response h4, .ai-response h5 {
+            color: var(--vl-dark);
+            margin-top: 1.5rem;
+            margin-bottom: 0.75rem;
+            font-weight: 700;
+            line-height: 1.3;
+        }
+        .ai-response h1 { font-size: 1.5rem; }
+        .ai-response h2 { font-size: 1.3rem; }
+        .ai-response h3 { font-size: 1.15rem; }
+        .ai-response h4 { font-size: 1.05rem; }
+        .ai-response h1:first-child, .ai-response h2:first-child, .ai-response h3:first-child { margin-top: 0; }
+        .ai-response p { margin-bottom: 1rem; }
+        .ai-response ul, .ai-response ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+        .ai-response li { margin-bottom: 0.4rem; }
+        .ai-response strong { color: var(--vl-dark); }
+        .ai-response code {
+            background: rgba(37, 99, 235, 0.08);
+            color: var(--vl-primary-dark);
+            padding: 0.15rem 0.5rem;
+            border-radius: 4px;
+            font-size: 0.87em;
+        }
+        .ai-response pre {
+            background: var(--vl-dark);
+            color: #e2e8f0;
+            padding: 1.25rem;
+            border-radius: var(--vl-radius-sm);
+            overflow-x: auto;
+            margin: 1rem 0;
+        }
+        .ai-response pre code { background: none; color: inherit; padding: 0; }
+        .ai-response table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 1rem 0;
+            font-size: 0.9rem;
+        }
+        .ai-response table th, .ai-response table td {
+            padding: 0.75rem 1rem;
+            border: 1px solid var(--vl-border);
+            text-align: left;
+        }
+        .ai-response table th {
+            background: var(--vl-dark);
+            color: #fff;
+            font-weight: 600;
+        }
+        .ai-response table tr:nth-child(even) { background: rgba(0,0,0,0.02); }
+        .ai-response hr {
+            border: none;
+            border-top: 2px solid var(--vl-border);
+            margin: 1.5rem 0;
+        }
+        .ai-response blockquote {
+            border-left: 4px solid var(--vl-primary);
+            margin: 1rem 0;
+            padding: 0.75rem 1.25rem;
+            background: rgba(37, 99, 235, 0.04);
+            border-radius: 0 var(--vl-radius-sm) var(--vl-radius-sm) 0;
+        }
+
+        /* Latest readings table */
+        .readings-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .readings-table th {
+            text-transform: uppercase;
+            font-size: 0.72rem;
+            letter-spacing: 0.05em;
+            color: var(--vl-text-muted);
+            font-weight: 600;
+            padding: 0.75rem 1rem;
+            border-bottom: 2px solid var(--vl-border);
+            text-align: left;
+        }
+        .readings-table td {
+            padding: 0.85rem 1rem;
+            border-bottom: 1px solid #f1f5f9;
+            font-size: 0.9rem;
+        }
+        .readings-table tr:hover { background: rgba(37, 99, 235, 0.02); }
+        .readings-table .metric-name { font-weight: 500; color: var(--vl-dark); }
+        .readings-table .metric-value { font-weight: 700; color: var(--vl-primary); font-size: 1rem; }
+        .readings-table .metric-unit { color: var(--vl-text-muted); font-size: 0.82rem; }
+
+        /* Trip cards */
+        .trip-card {
+            border: 1px solid var(--vl-border);
+            border-radius: var(--vl-radius-sm);
+            padding: 1.5rem;
+            margin-bottom: 1.25rem;
+            background: var(--vl-card-bg);
+            transition: box-shadow 0.2s;
+        }
+        .trip-card:hover { box-shadow: var(--vl-shadow); }
+        .trip-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+        .trip-card-header h6 {
+            margin: 0;
+            font-weight: 600;
+            color: var(--vl-dark);
+            font-size: 0.95rem;
+        }
+        .trip-duration-badge {
+            background: linear-gradient(135deg, var(--vl-primary) 0%, var(--vl-primary-dark) 100%);
+            color: #fff;
+            padding: 0.35rem 0.85rem;
+            border-radius: 20px;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+        .trip-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            gap: 0.75rem;
+            margin-top: 0.75rem;
+        }
+        .trip-stat {
+            text-align: center;
+            padding: 0.85rem 0.5rem;
+            background: var(--vl-surface);
+            border-radius: var(--vl-radius-sm);
+            border: 1px solid var(--vl-border);
+        }
+        .trip-stat .value {
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: var(--vl-primary);
+            line-height: 1.2;
+        }
+        .trip-stat .label {
+            font-size: 0.7rem;
+            color: var(--vl-text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            margin-top: 0.25rem;
+            font-weight: 500;
+        }
+        .anomaly-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            background: #fef2f2;
+            color: var(--vl-danger);
+            border: 1px solid #fecaca;
+            padding: 0.4rem 0.8rem;
+            border-radius: 20px;
+            font-size: 0.78rem;
+            font-weight: 500;
+            margin: 0.25rem 0.25rem 0.25rem 0;
+        }
+
+        /* Insight card accent */
+        .vl-card--insight { border-top: 3px solid var(--vl-primary); }
+
+        /* Status pill */
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.3rem 0.75rem;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .status-pill--success { background: #ecfdf5; color: var(--vl-success); }
+
+        /* Spinner */
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .spinner { animation: spin 1s linear infinite; }
+
+        /* Responsive tweaks */
+        @media (max-width: 991px) {
+            .vl-main { padding: 1.5rem 1rem; }
+            .ai-input-group { flex-direction: column; }
+            .btn-ask { width: 100%; justify-content: center; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="vl-navbar d-flex justify-content-between align-items-center">
+    <div>
+        <span class="brand"><i class="fa-solid fa-gauge-high"></i>VLogger</span>
+        <span class="subtitle d-none d-sm-inline ms-2">Vehicle Insights Dashboard</span>
+    </div>
+    <div class="d-flex align-items-center gap-3">
+        <span class="status-pill status-pill--success">
+            <i class="fa-solid fa-circle" style="font-size: 0.5rem;"></i> Connected
+        </span>
+    </div>
+</nav>
+
+<!-- Main Content -->
+<main class="vl-main">
+    <div class="row g-4">
+
+        <!-- Left Column -->
+        <div class="col-lg-4 col-xl-3">
+
+            <!-- Vehicle Selector -->
+            <div class="vl-card mb-4">
+                <div class="vl-card-header">
+                    <i class="fa-solid fa-car"></i> Vehicle
+                </div>
+                <div class="vl-card-body">
+                    <div class="vehicle-select-wrapper">
+                        <i class="fa-solid fa-satellite-dish"></i>
+                        <select id="vehicle-select" class="form-select" onchange="updateVehicle()">
+                            <option th:each="v : ${vehicles}" th:value="${v.vehicleId()}" th:text="${v.vehicleId()}">vehicle</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick Insights -->
+            <div class="vl-card mb-4">
+                <div class="vl-card-header">
+                    <i class="fa-solid fa-bolt"></i> Quick Insights
+                </div>
+                <div class="vl-card-body d-flex flex-wrap gap-2">
+                    <button class="quick-btn" onclick="askQuestion('How is my vehicle health overall?')">
+                        <i class="fa-solid fa-heart-pulse"></i> Health Check
+                    </button>
+                    <button class="quick-btn" onclick="askQuestion('Provide me insights to my last car travel')">
+                        <i class="fa-solid fa-road"></i> Last Trip
+                    </button>
+                    <button class="quick-btn" onclick="askQuestion('Are there any anomalies in my recent driving data?')">
+                        <i class="fa-solid fa-triangle-exclamation"></i> Anomalies
+                    </button>
+                    <button class="quick-btn" onclick="askQuestion('How is my battery voltage trending?')">
+                        <i class="fa-solid fa-car-battery"></i> Battery
+                    </button>
+                    <button class="quick-btn" onclick="askQuestion('Is my coolant temperature normal?')">
+                        <i class="fa-solid fa-temperature-half"></i> Coolant
+                    </button>
+                    <button class="quick-btn" onclick="askQuestion('What is my fuel level and consumption pattern?')">
+                        <i class="fa-solid fa-gas-pump"></i> Fuel
+                    </button>
+                    <button class="quick-btn" onclick="askQuestion('Is my check engine light on? What DTCs are stored?')">
+                        <i class="fa-solid fa-engine-warning"></i> MIL/DTC
+                    </button>
+                    <button class="quick-btn" onclick="loadTrips()">
+                        <i class="fa-solid fa-chart-column"></i> Trip Stats
+                    </button>
+                </div>
+            </div>
+
+            <!-- Latest Readings -->
+            <div class="vl-card">
+                <div class="vl-card-header">
+                    <i class="fa-solid fa-chart-line"></i> Latest Readings
+                    <button class="btn btn-sm btn-outline-secondary ms-auto" style="border-radius:8px; font-size:0.78rem;" onclick="loadLatest()">
+                        <i class="fa-solid fa-arrows-rotate"></i> Refresh
+                    </button>
+                </div>
+                <div id="latest-readings">
+                    <div class="vl-card-body text-center text-muted py-4">
+                        <i class="fa-solid fa-satellite-dish fa-2x mb-2 d-block" style="opacity:0.3;"></i>
+                        Select a vehicle to load readings
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column -->
+        <div class="col-lg-8 col-xl-9">
+
+            <!-- AI Chat Card -->
+            <div class="vl-card vl-card--insight mb-4">
+                <div class="vl-card-header">
+                    <i class="fa-solid fa-robot"></i> Ask AI About Your Vehicle
+                </div>
+                <div class="vl-card-body">
+                    <div class="ai-input-group">
+                        <input type="text" id="question-input"
+                               placeholder="e.g., Was there anything unusual on my last trip?"
+                               onkeypress="if(event.key==='Enter') askQuestion()">
+                        <button class="btn-ask" onclick="askQuestion()" id="ask-btn">
+                            <i class="fa-solid fa-paper-plane"></i>
+                            <span>Ask</span>
+                        </button>
+                    </div>
+
+                    <div id="ai-response" class="ai-response empty">
+                        <div>
+                            <i class="fa-solid fa-lightbulb fa-2x mb-3 d-block" style="color: var(--vl-warning); opacity: 0.6;"></i>
+                            <p class="mb-0">Ask a question about your vehicle's telemetry data,<br>or click a Quick Insight button to get started.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Trip Data Panel -->
+            <div class="vl-card" id="trips-panel" style="display:none;">
+                <div class="vl-card-header">
+                    <i class="fa-solid fa-flag-checkered"></i> Recent Trips
+                </div>
+                <div class="vl-card-body" id="trips-content"></div>
+            </div>
+        </div>
+    </div>
+</main>
+
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    function getVehicleId() {
+        return document.getElementById('vehicle-select').value;
+    }
+
+    function updateVehicle() {
+        loadLatest();
+    }
+
+    function loadLatest() {
+        const vehicleId = getVehicleId();
+        if (!vehicleId) return;
+        const container = document.getElementById('latest-readings');
+        container.innerHTML = '<div class="vl-card-body text-center py-3"><i class="fa-solid fa-spinner spinner"></i> Loading...</div>';
+
+        fetch(`/api/v1/telemetry/${vehicleId}/latest`)
+            .then(r => r.json())
+            .then(data => {
+                if (Object.keys(data).length === 0) {
+                    container.innerHTML = '<div class="vl-card-body text-center text-muted py-4">No recent readings</div>';
+                    return;
+                }
+                let html = '<table class="readings-table"><thead><tr><th>Metric</th><th>Value</th><th>Unit</th></tr></thead><tbody>';
+                for (const [pid, dp] of Object.entries(data)) {
+                    html += `<tr>
+                        <td class="metric-name">${dp.metricName || pid}</td>
+                        <td class="metric-value">${dp.value?.toFixed(1) ?? '—'}</td>
+                        <td class="metric-unit">${dp.unit || ''}</td>
+                    </tr>`;
+                }
+                html += '</tbody></table>';
+                container.innerHTML = html;
+            })
+            .catch(() => {
+                container.innerHTML = '<div class="vl-card-body text-danger"><i class="fa-solid fa-exclamation-circle"></i> Failed to load readings</div>';
+            });
+    }
+
+    function askQuestion(customQuestion) {
+        const input = document.getElementById('question-input');
+        const question = customQuestion || input.value.trim();
+        if (!question) return;
+
+        input.value = question;
+        const vehicleId = getVehicleId();
+        const responseDiv = document.getElementById('ai-response');
+        const askBtn = document.getElementById('ask-btn');
+
+        responseDiv.className = 'ai-response';
+        responseDiv.innerHTML = '<div class="loading"><i class="fa-solid fa-spinner spinner"></i> Analyzing your vehicle data...</div>';
+        askBtn.disabled = true;
+
+        fetch(`/api/v1/insights/${vehicleId}/ask`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({question: question})
+        })
+        .then(r => r.json())
+        .then(data => {
+            const answer = data.answer || 'No response received.';
+            responseDiv.innerHTML = marked.parse(answer);
+        })
+        .catch(err => {
+            responseDiv.innerHTML = `<div class="text-danger"><i class="fa-solid fa-circle-xmark"></i> Error: ${err.message}</div>`;
+        })
+        .finally(() => {
+            askBtn.disabled = false;
+        });
+    }
+
+    function loadTrips() {
+        const vehicleId = getVehicleId();
+        const panel = document.getElementById('trips-panel');
+        const content = document.getElementById('trips-content');
+
+        panel.style.display = 'block';
+        content.innerHTML = '<div class="text-center py-3"><i class="fa-solid fa-spinner spinner"></i> Loading trips...</div>';
+
+        fetch(`/api/v1/insights/${vehicleId}/trips?limit=5`)
+            .then(r => r.json())
+            .then(trips => {
+                if (!trips || trips.length === 0) {
+                    content.innerHTML = '<p class="text-muted text-center py-3"><i class="fa-solid fa-road"></i> No trips found for this vehicle.</p>';
+                    return;
+                }
+                let html = '';
+                trips.forEach((trip, idx) => {
+                    const start = new Date(trip.startTime).toLocaleString();
+                    const duration = trip.duration ? formatDuration(trip.duration) : '—';
+                    html += `
+                    <div class="trip-card">
+                        <div class="trip-card-header">
+                            <h6><i class="fa-solid fa-flag-checkered me-2" style="color: var(--vl-primary);"></i>Trip ${idx + 1} — ${start}</h6>
+                            <span class="trip-duration-badge"><i class="fa-regular fa-clock me-1"></i>${duration}</span>
+                        </div>
+                        <div class="trip-stats-grid">`;
+
+                    if (trip.pidStats) {
+                        for (const [pid, stat] of Object.entries(trip.pidStats)) {
+                            html += `
+                            <div class="trip-stat">
+                                <div class="value">${stat.avg?.toFixed(0) ?? '—'}</div>
+                                <div class="label">${stat.metricName || pid}</div>
+                            </div>`;
+                        }
+                    }
+                    html += '</div>';
+
+                    if (trip.anomalies && trip.anomalies.length > 0) {
+                        html += '<div class="mt-3">';
+                        trip.anomalies.forEach(a => {
+                            html += `<span class="anomaly-badge"><i class="fa-solid fa-triangle-exclamation"></i> ${a}</span>`;
+                        });
+                        html += '</div>';
+                    }
+
+                    html += '</div>';
+                });
+                content.innerHTML = html;
+            })
+            .catch(err => {
+                content.innerHTML = `<div class="text-danger"><i class="fa-solid fa-circle-xmark"></i> Failed to load trips: ${err.message}</div>`;
+            });
+    }
+
+    function formatDuration(isoDuration) {
+        const match = isoDuration.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+        if (!match) return isoDuration;
+        const h = match[1] ? `${match[1]}h ` : '';
+        const m = match[2] ? `${match[2]}m ` : '';
+        const s = match[3] ? `${match[3]}s` : '';
+        return (h + m + s).trim() || '< 1m';
+    }
+
+    // Auto-load on page ready
+    document.addEventListener('DOMContentLoaded', () => {
+        if (getVehicleId()) {
+            loadLatest();
+        }
+    });
+</script>
+
+</body>
+</html>

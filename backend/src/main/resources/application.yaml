@@ -1,0 +1,51 @@
+# VLogger Backend — Application Configuration
+# Implements: FR-601-605 (Backend Telemetry Collection & Storage)
+
+server:
+  port: 8080
+
+spring:
+  application:
+    name: vlogger-backend
+
+  # Spring AI — OpenAI-compatible endpoint
+  # Note: Spring AI 1.0.0 appends /v1/chat/completions to base-url automatically
+  # So base-url should NOT include /v1 (e.g., http://localhost:11434 for Ollama)
+  ai:
+    openai:
+      base-url: ${SPRING_AI_OPENAI_BASE_URL:http://localhost:11434}
+      api-key: ${SPRING_AI_OPENAI_API_KEY:sk-dummy}
+      chat:
+        options:
+          model: ${SPRING_AI_OPENAI_CHAT_OPTIONS_MODEL:gpt-4}
+          temperature: 0.3
+
+  # Thymeleaf (dashboard templates)
+  thymeleaf:
+    cache: false
+    prefix: classpath:/templates/
+    suffix: .html
+
+# InfluxDB Connection
+influxdb:
+  url: ${INFLUXDB_URL:http://localhost:8086}
+  token: ${INFLUXDB_TOKEN:changeme}
+  org: ${INFLUXDB_ORG:vlogger}
+  bucket: ${INFLUXDB_BUCKET:telemetry}
+
+# Actuator (health, metrics)
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+
+# Logging
+logging:
+  level:
+    com.vlogger: INFO
+    com.influxdb: WARN
+    org.springframework.ai: DEBUG

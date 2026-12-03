@@ -1,0 +1,50 @@
+# --- IDE ---
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# --- macOS ---
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# --- Flutter / Dart ---
+frontend/.dart_tool/
+frontend/.packages
+frontend/build/
+frontend/.flutter-plugins
+frontend/.flutter-plugins-dependencies
+frontend/pubspec.lock
+
+# Generated files
+*.g.dart
+*.freezed.dart
+*.gr.dart
+
+# --- Android ---
+frontend/android/.gradle/
+frontend/android/local.properties
+frontend/android/**/GeneratedPluginRegistrant.java
+frontend/android/app/debug/
+frontend/android/app/profile/
+frontend/android/app/release/
+
+# --- Backend ---
+backend/build/
+backend/.gradle/
+backend/.env
+
+# --- Quality Gate Artifacts ---
+frontend/coverage/
+backend/build/reports/
+scancode-results.json
+codeql-results.sarif
+codeql-db/
+
+# --- Secrets ---
+*.env
+*.env.local
+*.key
+*.pem

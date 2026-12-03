@@ -1,0 +1,16 @@
+# Sensitive files - never read or modify
+.env
+**/.env
+*.env.local
+**/*.env.local
+
+# Secret/credential files
+**/secrets/
+**/credentials/
+**/*.key
+**/*.pem
+**/*.p12
+**/*.jks
+
+# IDE/editor local settings with potential tokens
+.vscode/settings.json

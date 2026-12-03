@@ -1,0 +1,78 @@
+# OpenTelemetry Collector Configuration for VLogger
+# Implements: FR-601 (receive OTLP telemetry from mobile clients)
+#
+# Pipeline: OTLP Receiver → Batch Processor → InfluxDB Exporter
+#
+# Test with:
+#   curl -X POST http://localhost:4318/v1/metrics \
+#     -H "Content-Type: application/json" \
+#     -d @test/sample_otlp_metrics.json
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+        cors:
+          allowed_origins:
+            - "*"
+
+processors:
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 1500
+    timeout: 5s
+
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+    spike_limit_mib: 128
+
+  # Add resource attributes for all telemetry
+  resource:
+    attributes:
+      - key: service.name
+        value: vlogger
+        action: upsert
+
+exporters:
+  # Export metrics to InfluxDB
+  influxdb:
+    endpoint: http://influxdb:8086
+    token: ${env:INFLUXDB_TOKEN}
+    org: vlogger
+    bucket: telemetry
+    metrics_schema: telegraf-prometheus-v2
+
+  # Debug logging (disable in production)
+  debug:
+    verbosity: basic
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+  zpages:
+    endpoint: 0.0.0.0:55679
+
+service:
+  extensions: [health_check, zpages]
+
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch, resource]
+      exporters: [influxdb, debug]
+
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [influxdb, debug]
+
+  telemetry:
+    logs:
+      level: info
+    metrics:
+      address: 0.0.0.0:8888

@@ -1,0 +1,28 @@
+flowchart LR
+    BR[Business requirement] --> PO1[PO skill: requirement to specification]
+    PO1 --> ART1[Versioned requirement artifacts:<br/>requirement section in<br/>docs/requirements/]
+    ART1 --> APPROVE1{Proxy PO approves<br/>the specification?}
+    APPROVE1 -- Revise --> PO1
+    APPROVE1 -- Approve --> PO2[PO skill: specification to Jira work items]
+    PO2 --> ART2[Jira work items subsection<br/>Feature and Story batch]
+    ART2 --> APPROVE2{Proxy PO approves<br/>the Jira batch?}
+    APPROVE2 -- Revise --> PO2
+    APPROVE2 -- Approve --> AUTH[Jira Cloud credentials<br/>accepted by /myself: HTTP 200]
+    AUTH --> PROJECT[Next: confirm project key,<br/>permissions, and schema]
+    PROJECT --> PR[Pull request updates<br/>approved requirement section]
+    PR --> VALIDATE[GitHub workflow:<br/>validate document and approval]
+    VALIDATE --> DISCOVER[GitHub workflow:<br/>read-only Jira schema and duplicate discovery]
+    DISCOVER --> PLAN[AWS Strands agent creates<br/>schema-safe JSON plan from Markdown]
+    PLAN --> GATE{Protected merge and<br/>document approval?}
+    GATE -- No --> WAIT[No Jira writes]
+    GATE -- Yes --> SYNC[GitHub workflow:<br/>validate plan, then synchronize]
+    SYNC --> LINK[GitHub workflow:<br/>Feature parent and dependencies]
+    LINK --> VERIFY[Read back issues and verify<br/>fields, links, and IDs]
+    VERIFY --> DELIVERY[Architect / developer / tester<br/>delivery workflow]
+
+    classDef done fill:#d9ead3,stroke:#38761d,color:#000
+    classDef next fill:#fff2cc,stroke:#bf9000,color:#000
+    classDef planned fill:#fce5cd,stroke:#e69138,color:#000
+    class ART1,APPROVE1,AUTH done
+    class PO2,ART2,APPROVE2,PROJECT next
+    class PR,VALIDATE,DISCOVER,PLAN,GATE,WAIT,SYNC,LINK,VERIFY next

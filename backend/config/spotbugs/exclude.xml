@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter>
+    <!--
+        VLogger Backend — SpotBugs Exclusion Filter
+        Excludes known false positives and Spring framework patterns.
+    -->
+
+    <!-- Exclude Spring Boot auto-generated main method -->
+    <Match>
+        <Class name="com.vlogger.VLoggerApplication"/>
+        <Method name="main"/>
+    </Match>
+
+    <!-- Exclude Spring configuration classes (DI patterns trigger false positives) -->
+    <Match>
+        <Class name="~.*Config"/>
+        <Bug pattern="URF_UNREAD_FIELD"/>
+    </Match>
+
+    <!-- Exclude record classes (Java records have synthetic accessors) -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP"/>
+        <Class name="~.*\.(TelemetryDataPoint|TripSummary|VehicleSummary)"/>
+    </Match>
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Class name="~.*\.(TelemetryDataPoint|TripSummary|VehicleSummary)"/>
+    </Match>
+
+    <!-- Exclude test classes entirely -->
+    <Match>
+        <Source name="~.*Test\.java"/>
+    </Match>
+
+    <!-- Format strings use \n intentionally for:
+         - AI tools: LLM-readable output (not platform-specific file writing)
+         - Service layer: InfluxDB Flux queries and API response formatting
+         Using %n would produce \r\n on Windows which breaks query syntax
+         and structured AI responses. -->
+    <Match>
+        <Bug pattern="VA_FORMAT_STRING_USES_NEWLINE"/>
+    </Match>
+</FindBugsFilter>

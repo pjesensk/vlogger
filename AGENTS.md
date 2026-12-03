@@ -1,0 +1,29 @@
+# Repository Agent Guide
+
+## Repository layout
+
+- `frontend/` — Flutter Android client. It owns acquisition, display, local persistence, and synchronization.
+- `backend/` — Spring Boot dashboard and analytics service plus local Compose support.
+- `simhub/` — independently built vehicle CAN simulator projects. Simulators publish only to their configured isolated CAN endpoint; they never access backend services.
+- `docs/` — current product requirements, architecture, interfaces, and delivery tasks.
+- `agents/skills/` — reusable, tool-neutral engineering procedures.
+
+## Required workflow
+
+1. Read `AI_CONTEXT.md`, relevant files, and `agents/skills/` before planning a change.
+2. Update `docs/spec.md`, `docs/plan.md`, and `docs/tasks.md` for a production feature before implementation.
+3. Obtain human approval for the plan before modifying source or build files.
+4. Run `./quality-gates.sh` after implementation. Do not weaken gates to obtain a pass.
+
+## Product intake and Jira work
+
+- Use `agents/skills/po-business-requirement-to-spec.md` to turn a Jira business requirement into a testable specification; Proxy Product Owner approval is required before decomposition.
+- Use `agents/skills/po-spec-to-jira-work-items.md` to draft and, only after approval, create traceable Jira Feature and Story items.
+- Product requirements live as `## ` sections in Markdown files directly under `docs/requirements/` (no per-requirement folders; automation discovers them generically); the workflow guide is `docs/agentic-sdlc.md`.
+
+## Safety and interface rules
+
+- Do not claim OEM frame mappings, ISO 26262 compliance, or an ASIL without supporting evidence and an approved assessment.
+- CAN transport, Android target, and frontend-to-backend synchronization contracts require explicit review before implementation.
+- Simulator containers must not contain backend credentials or publish telemetry directly to the backend.
+- The frontend must continue capture, display, and local storage when synchronization, backend, or model services are unavailable.
