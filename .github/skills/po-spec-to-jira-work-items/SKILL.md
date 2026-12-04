@@ -11,7 +11,7 @@ Use this skill when acting as Proxy Product Owner or Scrum Master to decompose a
 2. In draft mode, add a `### Jira work items` subsection to the requirement section in `docs/requirements/`: a batch table (`ID | Type | Summary | Points | Priority | Delivery status | Dependencies / blockers`) with one Feature and independently reviewable Stories, each with a `To Do`/`In Progress`/`Done` Delivery status backed by repository evidence, complete descriptions, acceptance criteria, traceability, dependencies, verification evidence, story-point estimate, priority, and proposed labels.
 3. Keep Jira configuration values as runtime placeholders until read-only schema discovery confirms issue types, field IDs, hierarchy, labels, and workflow transitions.
 4. Stop for Proxy Product Owner approval of the complete batch. Never create or transition Jira issues before that approval.
-5. Jira is the only tracker: requirement issue ← Feature (issue link) ← Stories (`parent`). In approved execution mode only (normally the `sync-requirements-jira.yml` workflow on merge), re-check duplicates and metadata; create the requirement, the Feature, then Stories; apply each Delivery status; read every item back; record issue keys, URLs, hierarchy, fields, and verification outcome.
+5. Jira is the only tracker: requirement issue ← Feature (issue link) ← Stories (`parent`). In approved execution mode only (normally the `synchronize` job in `requirement-to-jira.yml` after merge), re-check duplicates and metadata; create the requirement, the Feature, then Stories; apply each Delivery status; read every item back; record issue keys, URLs, hierarchy, fields, and verification outcome.
 
 ## Mandatory invariants (full text in the canonical procedure, JI-1 to JI-6)
 

@@ -64,4 +64,5 @@
 
 ## Approval
 
-- [ ] Proxy Product Owner approves this specification for Jira work-item decomposition.
+- [ ] Proxy Product Owner approval for Jira work-item decomposition
+- Approver name: _pending_ · Date: _pending_ · Decision/comments: _pending_

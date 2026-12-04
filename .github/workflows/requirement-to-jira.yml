@@ -1,0 +1,135 @@
+name: Requirement to Jira
+
+# Step 1 of the agentic SDLC, as one workflow with three jobs.
+#
+#   draft        workflow_dispatch(requirement_key). A Strands Product Owner agent reads the Jira business
+#                requirement and drafts or revises its section in docs/requirements (Business requirement,
+#                Specification, Jira work items) on branch requirement/<key>-<slug>, and opens or updates a pull
+#                request for the Proxy Product Owner. Both approvals are reset to _pending_. The ticket is never
+#                edited; only a comment with the pull request link is added.
+#   validate     pull_request. Credential-free checks: unit tests, structure of approved sections, and every
+#                section changed by the pull request must carry both approvals with a named approver.
+#   synchronize  pull_request closed and merged. Creates or updates the Feature and Stories of the changed sections
+#                in Jira (sync_jira_work_items.py --changed-since). Nothing is deleted, re-parented or moved backward.
+#
+# Repository settings required: Actions > "Allow GitHub Actions to create and approve pull requests".
+# A pull request opened with GITHUB_TOKEN does not start other workflows, so the validate job does not run on the
+# draft pull request itself; the draft job validates its own output. To run validate on it, replace GH_TOKEN with a
+# GitHub App token.
+
+on:
+  workflow_dispatch:
+    inputs:
+      requirement_key:
+        description: Jira business requirement key (for example VL-3) or number (3)
+        required: true
+        type: string
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - docs/requirements/**
+      - docs/architecture/**
+      - .github/scripts/**
+      - .github/skills/**
+      - .github/agents/**
+      - agents/skills/**
+      - AGENTS.md
+      - AI_CONTEXT.md
+      - docs/agentic-sdlc.md
+      - .github/workflows/requirement-to-jira.yml
+      - .github/workflows/implement-story.yml
+      - .github/workflows/verify-story.yml
+
+permissions:
+  contents: read
+
+jobs:
+  draft:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: requirement-draft-${{ inputs.requirement_key }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      JIRA_URL: ${{ secrets.JIRA_URL }}
+      JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+      JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+      JIRA_PROJECT_KEY: ${{ vars.JIRA_PROJECT_KEY }}
+      LLM_URL: ${{ secrets.LLM_URL }}
+      LLM_TOKEN: ${{ secrets.LLM_TOKEN }}
+      LLM_MODEL: ${{ vars.LLM_MODEL }}
+      GH_TOKEN: ${{ github.token }}
+      REQUIREMENT_KEY: ${{ inputs.requirement_key }}
+      BASE_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install agent dependencies
+        run: pip install --requirement .github/scripts/requirements-agents.txt
+      - name: Unit tests of the automation
+        run: python3 -m unittest discover --start-directory .github/scripts --pattern 'test_*.py'
+      - name: Draft the specification and the Jira batch
+        run: python3 .github/scripts/requirement_to_spec.py --requirement "$REQUIREMENT_KEY" --base "$BASE_BRANCH"
+
+  validate:
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: requirement-validate-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Unit tests of the automation
+        run: python3 -m unittest discover --start-directory .github/scripts --pattern 'test_*.py' --verbose
+      - name: Validate the structure of the approved sections
+        run: python3 .github/scripts/sync_jira_work_items.py --validate
+      - name: Changed sections must be fully approved
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 .github/scripts/sync_jira_work_items.py --validate --require-approved --changed-since "$BASE_SHA"
+
+  synchronize:
+    if: >-
+      github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    concurrency:
+      group: requirement-synchronize
+      cancel-in-progress: false
+    env:
+      JIRA_URL: ${{ secrets.JIRA_URL }}
+      JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+      JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+      JIRA_PROJECT_KEY: ${{ vars.JIRA_PROJECT_KEY }}
+      LLM_URL: ${{ secrets.LLM_URL }}
+      LLM_TOKEN: ${{ secrets.LLM_TOKEN }}
+      LLM_MODEL: ${{ vars.LLM_MODEL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install agent dependencies
+        run: pip install --requirement .github/scripts/requirements-agents.txt
+      - name: Synchronize the sections the pull request changed
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 .github/scripts/sync_jira_work_items.py --changed-since "$BASE_SHA"

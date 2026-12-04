@@ -53,7 +53,7 @@ These rules apply to every agent, human, and script that drafts or creates Jira 
 After approval only:
 
 1. Re-run duplicate and project-metadata checks.
-2. Create the requirement issue, then the Feature (linked to it), then the Stories (children of the Feature) in dependency order. Normally the GitHub workflow `sync-requirements-jira.yml` does this on merge, using repository secrets; manual creation is a fallback through Jira REST with `curl` and JSON constructed by `jq`.
+2. Create the requirement issue, then the Feature (linked to it), then the Stories (children of the Feature) in dependency order. Normally the `synchronize` job in the GitHub workflow `requirement-to-jira.yml` does this after an approved requirements pull request merges, using repository secrets; manual creation is a fallback through Jira REST with `curl` and JSON constructed by `jq`.
 3. Apply only confirmed issue types, fields, labels, and hierarchy relations. Do not silently omit a required relation or field.
 4. Read every created item back and verify summary, type, description, labels, parent relation, requirement link, dependency links, and that status matches the `Delivery status` column. Report URLs and any manual follow-up.
 

@@ -15,7 +15,7 @@ Describe **how** an approved specification will be delivered across the VLogger 
 
 1. PO: business requirement → specification (`po-business-requirement-to-spec`).
 2. **2a. Architect: approved specification → solution architecture (this skill).**
-3. 2b. PO / Scrum Master: specification + architecture → Jira Feature and Stories (`po-spec-to-jira-work-items`), synchronized by `sync-requirements-jira.yml`.
+3. 2b. PO / Scrum Master: specification + architecture → Jira Feature and Stories (`po-spec-to-jira-work-items`), synchronized by the `synchronize` job in `requirement-to-jira.yml` after merge.
 
 The specification must be approved before you start. Do not wait for the Jira batch. If the batch is already approved, the architecture can still add blockers and propose follow-up Stories. It never edits the approved batch.
 
