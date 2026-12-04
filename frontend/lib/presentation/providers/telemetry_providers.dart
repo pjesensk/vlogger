@@ -40,10 +40,7 @@ final vehicleProfileLoaderProvider = Provider<VehicleProfileLoader>((ref) {
 final telemetryRepositoryProvider = Provider<TelemetryRepository>((ref) {
   final btRepo = ref.watch(bluetoothRepositoryProvider);
   final db = ref.watch(appDatabaseProvider);
-  final repo = TelemetryRepositoryImpl(
-    btRepository: btRepo,
-    database: db,
-  );
+  final repo = TelemetryRepositoryImpl(btRepository: btRepo, database: db);
   ref.onDispose(() => repo.dispose());
   return repo;
 });
@@ -52,9 +49,9 @@ final telemetryRepositoryProvider = Provider<TelemetryRepository>((ref) {
 // Vehicle Profile Providers
 // =============================================================================
 
-/// Available vehicle profile filenames.
-final availableProfilesProvider = Provider<List<String>>((ref) {
-  return ['bmw_m140i.yaml', 'lada_niva.yaml', 'chevrolet_lacetti.yaml'];
+/// Available vehicle profile filenames, discovered from the asset manifest.
+final availableProfilesProvider = FutureProvider<List<String>>((ref) {
+  return ref.watch(vehicleProfileLoaderProvider).listProfileFilenames();
 });
 
 /// Currently selected vehicle profile filename.
@@ -77,8 +74,7 @@ final vehicleProfileProvider = FutureProvider<VehicleProfile>((ref) async {
 final loggingFrequencyProvider = StateProvider<int>((ref) => 5);
 
 /// Supported PIDs discovered from the vehicle.
-final supportedPidsProvider =
-    StateProvider<Set<String>>((ref) => {});
+final supportedPidsProvider = StateProvider<Set<String>>((ref) => {});
 
 /// State for the telemetry controller.
 class TelemetryState {
@@ -118,7 +114,9 @@ class TelemetryState {
     bool clearSession = false,
   }) {
     return TelemetryState(
-      activeSession: clearSession ? null : (activeSession ?? this.activeSession),
+      activeSession: clearSession
+          ? null
+          : (activeSession ?? this.activeSession),
       latestReadings: latestReadings ?? this.latestReadings,
       isLogging: isLogging ?? this.isLogging,
       isDiscovering: isDiscovering ?? this.isDiscovering,
@@ -148,7 +146,8 @@ class TelemetryLogEntry {
 
   /// Formatted log line: "HH:MM:SS.mmm | RPM: 850 rpm"
   String get formatted {
-    final ts = '${_pad(timestamp.hour)}:${_pad(timestamp.minute)}:'
+    final ts =
+        '${_pad(timestamp.hour)}:${_pad(timestamp.minute)}:'
         '${_pad(timestamp.second)}.${_pad3(timestamp.millisecond)}';
     final val = value == value.roundToDouble()
         ? value.toInt().toString()
@@ -174,8 +173,9 @@ class TelemetryController extends StateNotifier<TelemetryState> {
   void _listenToTelemetryStream() {
     _telemetrySubscription = _repository.telemetryStream.listen(
       (reading) {
-        final updatedReadings =
-            Map<String, PidReading>.from(state.latestReadings);
+        final updatedReadings = Map<String, PidReading>.from(
+          state.latestReadings,
+        );
         updatedReadings[reading.pid.pid] = reading;
 
         // Append to event log (FR-311)
@@ -191,7 +191,8 @@ class TelemetryController extends StateNotifier<TelemetryState> {
         var updatedLog = [...state.eventLog, logEntry];
         if (updatedLog.length > TelemetryState.maxLogEntries) {
           updatedLog = updatedLog.sublist(
-              updatedLog.length - TelemetryState.maxLogEntries);
+            updatedLog.length - TelemetryState.maxLogEntries,
+          );
         }
 
         state = state.copyWith(
@@ -245,7 +246,8 @@ class TelemetryController extends StateNotifier<TelemetryState> {
     result.fold(
       (failure) {
         state = state.copyWith(
-            error: 'Failed to start logging: ${failure.toString()}');
+          error: 'Failed to start logging: ${failure.toString()}',
+        );
       },
       (session) {
         state = state.copyWith(
@@ -268,13 +270,11 @@ class TelemetryController extends StateNotifier<TelemetryState> {
     result.fold(
       (failure) {
         state = state.copyWith(
-            error: 'Failed to stop logging: ${failure.toString()}');
+          error: 'Failed to stop logging: ${failure.toString()}',
+        );
       },
       (stoppedSession) {
-        state = state.copyWith(
-          activeSession: stoppedSession,
-          isLogging: false,
-        );
+        state = state.copyWith(activeSession: stoppedSession, isLogging: false);
       },
     );
   }
@@ -284,12 +284,15 @@ class TelemetryController extends StateNotifier<TelemetryState> {
     final result = await _repository.queryPid(pid);
     return result.fold(
       (failure) {
-        state = state.copyWith(error: 'PID query failed: ${failure.toString()}');
+        state = state.copyWith(
+          error: 'PID query failed: ${failure.toString()}',
+        );
         return null;
       },
       (reading) {
-        final updatedReadings =
-            Map<String, PidReading>.from(state.latestReadings);
+        final updatedReadings = Map<String, PidReading>.from(
+          state.latestReadings,
+        );
         updatedReadings[reading.pid.pid] = reading;
         state = state.copyWith(latestReadings: updatedReadings);
         return reading;
@@ -312,28 +315,24 @@ class TelemetryController extends StateNotifier<TelemetryState> {
 /// Provider for the telemetry controller.
 final telemetryControllerProvider =
     StateNotifierProvider<TelemetryController, TelemetryState>((ref) {
-  final repository = ref.watch(telemetryRepositoryProvider);
-  return TelemetryController(repository);
-});
+      final repository = ref.watch(telemetryRepositoryProvider);
+      return TelemetryController(repository);
+    });
 
 // =============================================================================
 // Historical Sessions Provider
 // =============================================================================
 
 /// Provider for historical logging sessions (sorted newest first).
-final sessionsListProvider =
-    FutureProvider<List<LoggingSession>>((ref) async {
+final sessionsListProvider = FutureProvider<List<LoggingSession>>((ref) async {
   final repository = ref.watch(telemetryRepositoryProvider);
   final result = await repository.getAllSessions();
-  return result.fold(
-    (_) => <LoggingSession>[],
-    (sessions) {
-      // Sort newest first
-      final sorted = List<LoggingSession>.from(sessions)
-        ..sort((a, b) => b.startTime.compareTo(a.startTime));
-      return sorted;
-    },
-  );
+  return result.fold((_) => <LoggingSession>[], (sessions) {
+    // Sort newest first
+    final sorted = List<LoggingSession>.from(sessions)
+      ..sort((a, b) => b.startTime.compareTo(a.startTime));
+    return sorted;
+  });
 });
 
 // =============================================================================
@@ -417,7 +416,7 @@ class UploadController extends StateNotifier<UploadState> {
   final TelemetryRepository _repository;
 
   UploadController(this._uploader, this._repository)
-      : super(const UploadState());
+    : super(const UploadState());
 
   /// Upload all readings from a specific session.
   Future<bool> uploadSession({
@@ -466,7 +465,7 @@ class UploadController extends StateNotifier<UploadState> {
 /// Provider for the upload controller.
 final uploadControllerProvider =
     StateNotifierProvider<UploadController, UploadState>((ref) {
-  final uploader = ref.watch(influxDbUploaderProvider);
-  final repository = ref.watch(telemetryRepositoryProvider);
-  return UploadController(uploader, repository);
-});
+      final uploader = ref.watch(influxDbUploaderProvider);
+      final repository = ref.watch(telemetryRepositoryProvider);
+      return UploadController(uploader, repository);
+    });

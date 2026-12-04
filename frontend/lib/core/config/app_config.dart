@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
+
 /// Application-wide configuration constants.
 ///
 /// Sensitive values are loaded from compile-time environment variables
@@ -5,17 +7,34 @@
 class AppConfig {
   AppConfig._();
 
-  // --- Simulator Mode ---
+  // --- Adapter Source ---
 
-  /// When true, the app uses SimulatorElm327Datasource instead of real Bluetooth.
-  /// This enables full end-to-end testing of the app pipeline without hardware.
+  /// Adapter transport: `ble` (default, physical ELM327 BLE adapter) or `tcp`
+  /// (ELM327 text protocol over a TCP socket, e.g. the SimHub simulator in
+  /// `simhub/` or a Wi-Fi adapter).
   ///
-  /// Set to `true` for development/testing, `false` for production.
-  /// Can also be controlled via `--dart-define=SIMULATOR_MODE=true` at build time.
-  static const bool simulatorMode = bool.fromEnvironment(
-    'SIMULATOR_MODE',
-    defaultValue: true, // Default to simulator for development
+  /// Select at build time: `--dart-define=ADAPTER_SOURCE=tcp`.
+  static const String adapterSource = String.fromEnvironment(
+    'ADAPTER_SOURCE',
+    defaultValue: 'ble',
   );
+
+  /// `host:port` used when [adapterSource] is `tcp`. The default reaches a
+  /// SimHub container published on the host's port 35000 from the Android
+  /// emulator (10.0.2.2 is the emulator's alias for the host loopback).
+  /// Override with `--dart-define=TCP_ADAPTER_ENDPOINT=192.168.0.10:35000`.
+  static const String tcpAdapterEndpoint = String.fromEnvironment(
+    'TCP_ADAPTER_ENDPOINT',
+    defaultValue: '10.0.2.2:35000',
+  );
+
+  /// Whether the TCP adapter transport is active.
+  ///
+  /// TCP is unauthenticated plaintext, so it is a development path only and is
+  /// ignored in release builds (the cleartext/INTERNET permission is likewise
+  /// declared only in the debug and profile manifests).
+  static bool get useTcpAdapter =>
+      adapterSource.toLowerCase() == 'tcp' && !kReleaseMode;
 
   // --- Bluetooth ---
 

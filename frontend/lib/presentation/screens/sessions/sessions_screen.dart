@@ -18,9 +18,7 @@ class SessionsScreen extends ConsumerWidget {
     final sessionsAsync = ref.watch(sessionsListProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Session History'),
-      ),
+      appBar: AppBar(title: const Text('Session History')),
       body: sessionsAsync.when(
         data: (sessions) {
           if (sessions.isEmpty) {
@@ -41,8 +39,10 @@ class SessionsScreen extends ConsumerWidget {
             children: [
               const Icon(Icons.error_outline, size: 48, color: Colors.red),
               const SizedBox(height: 12),
-              Text('Error loading sessions:\n$err',
-                  textAlign: TextAlign.center),
+              Text(
+                'Error loading sessions:\n$err',
+                textAlign: TextAlign.center,
+              ),
               const SizedBox(height: 12),
               FilledButton(
                 onPressed: () => ref.invalidate(sessionsListProvider),
@@ -73,16 +73,16 @@ class _EmptyState extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             'No sessions yet',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: Colors.grey.shade600,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(color: Colors.grey.shade600),
           ),
           const SizedBox(height: 8),
           Text(
             'Start a telemetry recording to see sessions here',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Colors.grey.shade500,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: Colors.grey.shade500),
           ),
         ],
       ),
@@ -121,9 +121,7 @@ class _SessionTile extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               'Duration: ${session.durationFormatted} • ${session.frequencyHz} Hz',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: Colors.grey,
-              ),
+              style: theme.textTheme.bodySmall?.copyWith(color: Colors.grey),
             ),
           ],
         ),

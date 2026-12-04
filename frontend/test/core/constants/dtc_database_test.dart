@@ -51,7 +51,9 @@ void main() {
 
     test('returns Fuel and Air Metering (Injector) for P02xx', () {
       expect(
-          DtcDatabase.getSubsystem('P0201'), 'Fuel and Air Metering (Injector)');
+        DtcDatabase.getSubsystem('P0201'),
+        'Fuel and Air Metering (Injector)',
+      );
     });
 
     test('returns Ignition System / Misfire for P03xx', () {

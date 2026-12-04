@@ -227,10 +227,7 @@ void main() {
           ),
         ],
         extendedPids: [],
-        logging: const LoggingConfig(
-          defaultFrequencyHz: 5,
-          maxFrequencyHz: 10,
-        ),
+        logging: const LoggingConfig(defaultFrequencyHz: 5, maxFrequencyHz: 10),
       );
 
       expect(profile.name, 'BMW M140i');

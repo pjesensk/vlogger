@@ -48,9 +48,9 @@ class TelemetryRepositoryImpl implements TelemetryRepository {
     required BluetoothRepository btRepository,
     required AppDatabase database,
     PidParser? pidParser,
-  })  : _btRepository = btRepository,
-        _database = database,
-        _pidParser = pidParser ?? PidParser();
+  }) : _btRepository = btRepository,
+       _database = database,
+       _pidParser = pidParser ?? PidParser();
 
   // ==========================================================================
   // PID Query Operations
@@ -63,19 +63,22 @@ class TelemetryRepositoryImpl implements TelemetryRepository {
       final command = '01${pid.pid}';
       final response = await _btRepository.sendCommand(command);
 
-      return response.fold(
+      final Either<Failure, PidReading> result = response.fold(
         (failure) => Left(failure),
         (rawResponse) {
           final reading = _pidParser.parse(rawResponse, pid);
           if (reading == null) {
-            return Left(Failure.obd(
-              message: 'Failed to parse PID ${pid.pid} response',
-              rawResponse: rawResponse,
-            ));
+            return Left(
+              Failure.obd(
+                message: 'Failed to parse PID ${pid.pid} response',
+                rawResponse: rawResponse,
+              ),
+            );
           }
           return Right(reading);
         },
       );
+      return result;
     } catch (e) {
       return Left(Failure.obd(message: 'PID query error: $e'));
     }
@@ -83,7 +86,8 @@ class TelemetryRepositoryImpl implements TelemetryRepository {
 
   @override
   Future<Either<Failure, List<PidReading>>> queryAllPids(
-      VehicleProfile profile) async {
+    VehicleProfile profile,
+  ) async {
     final readings = <PidReading>[];
 
     for (final pid in profile.standardPids) {
@@ -95,8 +99,7 @@ class TelemetryRepositoryImpl implements TelemetryRepository {
     }
 
     if (readings.isEmpty) {
-      return const Left(
-          Failure.obd(message: 'No PIDs returned valid data'));
+      return const Left(Failure.obd(message: 'No PIDs returned valid data'));
     }
 
     return Right(readings);
@@ -207,16 +210,18 @@ class TelemetryRepositoryImpl implements TelemetryRepository {
         return const Left(Failure.database(message: 'Session not found'));
       }
 
-      return Right(LoggingSession(
-        id: dbSession.id,
-        vehicleName: dbSession.vehicleName,
-        startTime: dbSession.startTime,
-        endTime: dbSession.endTime,
-        status: SessionStatus.stopped,
-        frequencyHz: dbSession.frequencyHz,
-        readingCount: dbSession.readingCount,
-        pidCodes: dbSession.pidCodes,
-      ));
+      return Right(
+        LoggingSession(
+          id: dbSession.id,
+          vehicleName: dbSession.vehicleName,
+          startTime: dbSession.startTime,
+          endTime: dbSession.endTime,
+          status: SessionStatus.stopped,
+          frequencyHz: dbSession.frequencyHz,
+          readingCount: dbSession.readingCount,
+          pidCodes: dbSession.pidCodes,
+        ),
+      );
     } catch (e) {
       return Left(Failure.database(message: 'Failed to stop session: $e'));
     }
@@ -246,18 +251,21 @@ class TelemetryRepositoryImpl implements TelemetryRepository {
 
   @override
   Future<Either<Failure, void>> storeReadings(
-      List<entity.TelemetryReading> readings) async {
+    List<entity.TelemetryReading> readings,
+  ) async {
     try {
       final companions = readings
-          .map((r) => TelemetryReadingsCompanion.insert(
-                sessionId: r.sessionId,
-                pidCode: r.pidCode,
-                pidName: r.pidName,
-                value: r.value,
-                unit: r.unit,
-                timestamp: r.timestamp,
-                rawHex: Value(r.rawHex),
-              ))
+          .map(
+            (r) => TelemetryReadingsCompanion.insert(
+              sessionId: r.sessionId,
+              pidCode: r.pidCode,
+              pidName: r.pidName,
+              value: r.value,
+              unit: r.unit,
+              timestamp: r.timestamp,
+              rawHex: Value(r.rawHex),
+            ),
+          )
           .toList();
 
       await _database.insertReadingsBatch(companions);
@@ -281,16 +289,18 @@ class TelemetryRepositoryImpl implements TelemetryRepository {
       );
 
       final readings = dbReadings
-          .map((r) => entity.TelemetryReading(
-                id: r.id,
-                sessionId: r.sessionId,
-                pidCode: r.pidCode,
-                pidName: r.pidName,
-                value: r.value,
-                unit: r.unit,
-                timestamp: r.timestamp,
-                rawHex: r.rawHex,
-              ))
+          .map(
+            (r) => entity.TelemetryReading(
+              id: r.id,
+              sessionId: r.sessionId,
+              pidCode: r.pidCode,
+              pidName: r.pidName,
+              value: r.value,
+              unit: r.unit,
+              timestamp: r.timestamp,
+              rawHex: r.rawHex,
+            ),
+          )
           .toList();
 
       return Right(readings);
@@ -308,16 +318,18 @@ class TelemetryRepositoryImpl implements TelemetryRepository {
     try {
       final dbSessions = await _database.getAllSessions();
       final sessions = dbSessions
-          .map((s) => LoggingSession(
-                id: s.id,
-                vehicleName: s.vehicleName,
-                startTime: s.startTime,
-                endTime: s.endTime,
-                status: _parseStatus(s.status),
-                frequencyHz: s.frequencyHz,
-                readingCount: s.readingCount,
-                pidCodes: s.pidCodes,
-              ))
+          .map(
+            (s) => LoggingSession(
+              id: s.id,
+              vehicleName: s.vehicleName,
+              startTime: s.startTime,
+              endTime: s.endTime,
+              status: _parseStatus(s.status),
+              frequencyHz: s.frequencyHz,
+              readingCount: s.readingCount,
+              pidCodes: s.pidCodes,
+            ),
+          )
           .toList();
       return Right(sessions);
     } catch (e) {
@@ -402,19 +414,21 @@ class TelemetryRepositoryImpl implements TelemetryRepository {
           _telemetryController.add(reading);
 
           // Buffer for batch DB write
-          _writeBuffer.add(TelemetryReadingsCompanion.insert(
-            sessionId: sessionId,
-            pidCode: reading.pid.pid,
-            pidName: reading.pid.name,
-            value: reading.value,
-            unit: reading.pid.unit,
-            timestamp: reading.timestamp,
-            rawHex: Value(
-              reading.rawBytes
-                  .map((b) => b.toRadixString(16).padLeft(2, '0'))
-                  .join(),
+          _writeBuffer.add(
+            TelemetryReadingsCompanion.insert(
+              sessionId: sessionId,
+              pidCode: reading.pid.pid,
+              pidName: reading.pid.name,
+              value: reading.value,
+              unit: reading.pid.unit,
+              timestamp: reading.timestamp,
+              rawHex: Value(
+                reading.rawBytes
+                    .map((b) => b.toRadixString(16).padLeft(2, '0'))
+                    .join(),
+              ),
             ),
-          ));
+          );
         },
       );
     }

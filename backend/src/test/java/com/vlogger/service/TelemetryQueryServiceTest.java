@@ -70,9 +70,9 @@ class TelemetryQueryServiceTest {
         void returnsLatestReadingsByPid() {
             Instant now = Instant.now();
             FluxRecord rpmRecord = InfluxTestHelper.createObdRecord(
-                    "obd_telemetry", "0C", "RPM", "rpm", 3500, now, VEHICLE_ID);
+                    "prometheus", "0C", "Engine RPM", "rpm", 3500, now, VEHICLE_ID);
             FluxRecord tempRecord = InfluxTestHelper.createObdRecord(
-                    "obd_telemetry", "05", "Coolant Temp", "°C", 92.0, now, VEHICLE_ID);
+                    "prometheus", "05", "Coolant Temperature", "°C", 92.0, now, VEHICLE_ID);
 
             FluxTable table = createTableWithRecords(List.of(rpmRecord, tempRecord));
             when(queryApi.query(anyString(), eq(ORG))).thenReturn(List.of(table));
@@ -108,7 +108,7 @@ class TelemetryQueryServiceTest {
             Instant end = Instant.parse("2026-01-01T01:00:00Z");
 
             FluxRecord record = InfluxTestHelper.createObdRecord(
-                    "obd_telemetry", "0C", "RPM", "rpm", 4000, start, VEHICLE_ID);
+                    "prometheus", "0C", "Engine RPM", "rpm", 4000, start, VEHICLE_ID);
             FluxTable table = createTableWithRecords(List.of(record));
             when(queryApi.query(anyString(), eq(ORG))).thenReturn(List.of(table));
 
@@ -126,7 +126,7 @@ class TelemetryQueryServiceTest {
             Instant end = Instant.parse("2026-01-01T01:00:00Z");
 
             FluxRecord record = InfluxTestHelper.createObdRecord(
-                    "obd_telemetry", "0C", "RPM", "rpm", 4000, start, VEHICLE_ID);
+                    "prometheus", "0C", "Engine RPM", "rpm", 4000, start, VEHICLE_ID);
             FluxTable table = createTableWithRecords(List.of(record));
             when(queryApi.query(anyString(), eq(ORG))).thenReturn(List.of(table));
 
@@ -273,12 +273,12 @@ class TelemetryQueryServiceTest {
             var session = new TelemetryQueryService.SessionTimeRange(start, end);
 
             FluxRecord r1 = InfluxTestHelper.createObdRecord(
-                    "obd", "0C", "RPM", "rpm", 2000, start, VEHICLE_ID);
+                    "prometheus", "0C", "Engine RPM", "rpm", 2000, start, VEHICLE_ID);
             FluxRecord r2 = InfluxTestHelper.createObdRecord(
-                    "obd", "0C", "RPM", "rpm", 4000,
+                    "prometheus", "0C", "Engine RPM", "rpm", 4000,
                     start.plusSeconds(60), VEHICLE_ID);
             FluxRecord r3 = InfluxTestHelper.createObdRecord(
-                    "obd", "0C", "RPM", "rpm", 3000,
+                    "prometheus", "0C", "Engine RPM", "rpm", 3000,
                     start.plusSeconds(120), VEHICLE_ID);
 
             FluxTable table = createTableWithRecords(List.of(r1, r2, r3));
@@ -362,7 +362,7 @@ class TelemetryQueryServiceTest {
         @DisplayName("should handle record with null value gracefully")
         void handlesNullValueGracefully() {
             FluxRecord record = mock(FluxRecord.class);
-            when(record.getMeasurement()).thenReturn("obd");
+            when(record.getMeasurement()).thenReturn("prometheus");
             when(record.getValue()).thenReturn("not-a-number");
             when(record.getTime()).thenReturn(Instant.now());
             when(record.getValueByKey("pid")).thenReturn(null);

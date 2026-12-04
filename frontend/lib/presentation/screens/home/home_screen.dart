@@ -36,9 +36,7 @@ class HomeScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 24),
-            Expanded(
-              child: _buildFeatureGrid(context, connectionState),
-            ),
+            Expanded(child: _buildFeatureGrid(context, connectionState)),
           ],
         ),
       ),
@@ -56,34 +54,34 @@ class HomeScreen extends ConsumerWidget {
           title: 'Diagnostics',
           subtitle: 'Read & clear DTCs',
           enabled: state == BtConnectionState.connected,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const DiagnosticsScreen()),
-          ),
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const DiagnosticsScreen())),
         ),
         _FeatureCard(
           icon: Icons.speed,
           title: 'Telemetry',
           subtitle: 'Live data & logging',
           enabled: state == BtConnectionState.connected,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const TelemetryScreen()),
-          ),
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const TelemetryScreen())),
         ),
         _FeatureCard(
           icon: Icons.history,
           title: 'Sessions',
           subtitle: 'Logged trip history',
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const SessionsScreen()),
-          ),
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const SessionsScreen())),
         ),
         _FeatureCard(
           icon: Icons.settings,
           title: 'Settings',
           subtitle: 'Backend & config',
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const SettingsScreen()),
-          ),
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
         ),
       ],
     );
@@ -97,17 +95,15 @@ class _ConnectionStatusCard extends ConsumerWidget {
   final BtConnectionState state;
   final VoidCallback onTap;
 
-  const _ConnectionStatusCard({
-    required this.state,
-    required this.onTap,
-  });
+  const _ConnectionStatusCard({required this.state, required this.onTap});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final device = ref.watch(connectedDeviceProvider);
     final profileFilename = ref.watch(selectedProfileFilenameProvider);
-    final profileName =
-        profileFilename.replaceAll('.yaml', '').replaceAll('_', ' ');
+    final profileName = profileFilename
+        .replaceAll('.yaml', '')
+        .replaceAll('_', ' ');
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -137,9 +133,9 @@ class _ConnectionStatusCard extends ConsumerWidget {
                     const SizedBox(height: 2),
                     Text(
                       _statusText,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Colors.grey,
-                          ),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: Colors.grey),
                     ),
                     if (state == BtConnectionState.connected &&
                         device != null) ...[
@@ -147,9 +143,9 @@ class _ConnectionStatusCard extends ConsumerWidget {
                       Text(
                         'Profile: $profileName',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Colors.blue,
-                              fontWeight: FontWeight.w500,
-                            ),
+                          color: Colors.blue,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ],
                   ],
@@ -224,15 +220,15 @@ class _FeatureCard extends StatelessWidget {
               Text(
                 title,
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: enabled ? null : Colors.grey,
-                    ),
+                  color: enabled ? null : Colors.grey,
+                ),
               ),
               const SizedBox(height: 4),
               Text(
                 subtitle,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Colors.grey,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: Colors.grey),
                 textAlign: TextAlign.center,
               ),
             ],

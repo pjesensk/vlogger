@@ -4,16 +4,17 @@
 # Verifies: FR-706 (natural language query endpoint responds with analysis)
 #
 # Prerequisites:
-#   1. Backend running: cd backend && podman-compose up -d
-#   2. Test data loaded: ./backend/test/load-test-data.sh
+#   1. Backend running: podman compose up -d (repository root)
+#   2. Data uploaded from SimHub through the frontend: ./backend/test/simhub-e2e.sh
 #   3. LLM endpoint configured in application.yaml (OPENAI_API_KEY set)
 #
-# Usage: ./backend/test/verify-insights.sh [BASE_URL]
+# Usage: ./backend/test/verify-insights.sh [BASE_URL] [VEHICLE_ID]
 # =============================================================================
 
 set -euo pipefail
 
 BASE_URL="${1:-http://localhost:8080}"
+VEHICLE="${2:-bmw_m140i}"
 PASS=0
 FAIL=0
 SKIP=0
@@ -57,14 +58,14 @@ HEALTH_CODE=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL/actuator/health"
 if [ "$HEALTH_CODE" = "200" ]; then
     green "  ✅ Backend is healthy"
 else
-    red "  ❌ Backend not reachable (HTTP $HEALTH_CODE). Start with: cd backend && podman-compose up -d"
+    red "  ❌ Backend not reachable (HTTP $HEALTH_CODE). Start with: podman compose up -d (repository root)"
     exit 1
 fi
 echo ""
 
 # --- Test 2: Ask about vehicle (general question) ---
-echo "▶ Test: POST /api/v1/insights/bmw_m140i/ask"
-RESPONSE=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/api/v1/insights/bmw_m140i/ask" \
+echo "▶ Test: POST /api/v1/insights/${VEHICLE}/ask"
+RESPONSE=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/api/v1/insights/${VEHICLE}/ask" \
     -H "Content-Type: application/json" \
     -d '{"question": "What is the average RPM from my last trip?"}' \
     --max-time 60 2>/dev/null)
@@ -75,8 +76,8 @@ check_response "Ask about vehicle RPM" "$CODE" "$BODY"
 echo ""
 
 # --- Test 3: Last trip analysis ---
-echo "▶ Test: GET /api/v1/insights/bmw_m140i/last-trip"
-RESPONSE=$(curl -s -w "\n%{http_code}" "$BASE_URL/api/v1/insights/bmw_m140i/last-trip" \
+echo "▶ Test: GET /api/v1/insights/${VEHICLE}/last-trip"
+RESPONSE=$(curl -s -w "\n%{http_code}" "$BASE_URL/api/v1/insights/${VEHICLE}/last-trip" \
     --max-time 60 2>/dev/null)
 BODY=$(echo "$RESPONSE" | sed '$d')
 CODE=$(echo "$RESPONSE" | tail -1)
@@ -85,8 +86,8 @@ check_response "Last trip analysis" "$CODE" "$BODY"
 echo ""
 
 # --- Test 4: Vehicle health analysis ---
-echo "▶ Test: GET /api/v1/insights/bmw_m140i/health"
-RESPONSE=$(curl -s -w "\n%{http_code}" "$BASE_URL/api/v1/insights/bmw_m140i/health" \
+echo "▶ Test: GET /api/v1/insights/${VEHICLE}/health"
+RESPONSE=$(curl -s -w "\n%{http_code}" "$BASE_URL/api/v1/insights/${VEHICLE}/health" \
     --max-time 60 2>/dev/null)
 BODY=$(echo "$RESPONSE" | sed '$d')
 CODE=$(echo "$RESPONSE" | tail -1)
@@ -95,8 +96,8 @@ check_response "Vehicle health analysis" "$CODE" "$BODY"
 echo ""
 
 # --- Test 5: Trips summary ---
-echo "▶ Test: GET /api/v1/insights/bmw_m140i/trips?limit=5"
-RESPONSE=$(curl -s -w "\n%{http_code}" "$BASE_URL/api/v1/insights/bmw_m140i/trips?limit=5" \
+echo "▶ Test: GET /api/v1/insights/${VEHICLE}/trips?limit=5"
+RESPONSE=$(curl -s -w "\n%{http_code}" "$BASE_URL/api/v1/insights/${VEHICLE}/trips?limit=5" \
     --max-time 15 2>/dev/null)
 BODY=$(echo "$RESPONSE" | sed '$d')
 CODE=$(echo "$RESPONSE" | tail -1)
@@ -105,8 +106,8 @@ check_response "Trips summary" "$CODE" "$BODY"
 echo ""
 
 # --- Test 6: Ask with complex question ---
-echo "▶ Test: POST /api/v1/insights/bmw_m140i/ask (complex question)"
-RESPONSE=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/api/v1/insights/bmw_m140i/ask" \
+echo "▶ Test: POST /api/v1/insights/${VEHICLE}/ask (complex question)"
+RESPONSE=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/api/v1/insights/${VEHICLE}/ask" \
     -H "Content-Type: application/json" \
     -d '{"question": "Are there any anomalies in my recent driving data? Check coolant temperature and battery voltage."}' \
     --max-time 60 2>/dev/null)

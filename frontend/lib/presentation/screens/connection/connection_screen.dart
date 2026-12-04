@@ -24,10 +24,7 @@ class ConnectionScreen extends ConsumerWidget {
     final error = ref.watch(connectionErrorProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Connection'),
-        centerTitle: true,
-      ),
+      appBar: AppBar(title: const Text('Connection'), centerTitle: true),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -104,9 +101,9 @@ class _StatusCard extends StatelessWidget {
               children: [
                 Text(
                   'Status',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Colors.grey,
-                      ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: Colors.grey),
                 ),
                 Text(
                   _statusText,
@@ -186,8 +183,7 @@ class _ActionButtons extends ConsumerWidget {
           child: SizedBox(
             height: 56, // Large touch target (NFR-08)
             child: OutlinedButton.icon(
-              onPressed:
-                  _canDisconnect ? () => controller.disconnect() : null,
+              onPressed: _canDisconnect ? () => controller.disconnect() : null,
               icon: const Icon(Icons.bluetooth_disabled),
               label: const Text('Disconnect'),
             ),
@@ -213,10 +209,7 @@ class _DeviceList extends ConsumerWidget {
   final List<({String name, String address})> devices;
   final BtConnectionState connectionState;
 
-  const _DeviceList({
-    required this.devices,
-    required this.connectionState,
-  });
+  const _DeviceList({required this.devices, required this.connectionState});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -228,11 +221,7 @@ class _DeviceList extends ConsumerWidget {
           name: device.name,
           address: device.address,
           enabled: connectionState == BtConnectionState.disconnected,
-          onTap: () => _showProfilePickerAndConnect(
-            context,
-            ref,
-            device,
-          ),
+          onTap: () => _showProfilePickerAndConnect(context, ref, device),
         );
       },
     );
@@ -244,15 +233,17 @@ class _DeviceList extends ConsumerWidget {
     WidgetRef ref,
     ({String name, String address}) device,
   ) async {
-    final profiles = ref.read(availableProfilesProvider);
+    final profiles = await ref.read(availableProfilesProvider.future);
+    if (!context.mounted) return;
 
     final selected = await showDialog<String>(
       context: context,
       builder: (ctx) => SimpleDialog(
         title: Text('Select Vehicle Profile\nfor "${device.name}"'),
         children: profiles.map((filename) {
-          final displayName =
-              filename.replaceAll('.yaml', '').replaceAll('_', ' ');
+          final displayName = filename
+              .replaceAll('.yaml', '')
+              .replaceAll('_', ' ');
           return SimpleDialogOption(
             onPressed: () => Navigator.of(ctx).pop(filename),
             child: Padding(
@@ -261,10 +252,7 @@ class _DeviceList extends ConsumerWidget {
                 children: [
                   const Icon(Icons.directions_car, size: 28),
                   const SizedBox(width: 12),
-                  Text(
-                    displayName,
-                    style: const TextStyle(fontSize: 16),
-                  ),
+                  Text(displayName, style: const TextStyle(fontSize: 16)),
                 ],
               ),
             ),
@@ -278,9 +266,9 @@ class _DeviceList extends ConsumerWidget {
     // Set the profile and connect
     ref.read(selectedProfileFilenameProvider.notifier).state = selected;
     ref.read(connectedDeviceProvider.notifier).state = device;
-    ref.read(connectionControllerProvider.notifier).connectToDevice(
-          device.address,
-        );
+    ref
+        .read(connectionControllerProvider.notifier)
+        .connectToDevice(device.address);
   }
 }
 
@@ -307,10 +295,7 @@ class _DeviceListTile extends StatelessWidget {
           vertical: 8, // Larger touch target
         ),
         leading: const Icon(Icons.bluetooth, size: 32),
-        title: Text(
-          name,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
+        title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text(address),
         trailing: enabled
             ? const Icon(Icons.chevron_right)
@@ -334,9 +319,7 @@ class _ErrorBanner extends StatelessWidget {
       backgroundColor: Theme.of(context).colorScheme.errorContainer,
       content: Text(
         message,
-        style: TextStyle(
-          color: Theme.of(context).colorScheme.onErrorContainer,
-        ),
+        style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer),
       ),
       leading: Icon(
         Icons.error_outline,

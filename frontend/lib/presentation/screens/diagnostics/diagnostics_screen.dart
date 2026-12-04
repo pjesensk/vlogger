@@ -169,7 +169,9 @@ class _ActionButtons extends ConsumerWidget {
           child: SizedBox(
             height: 56, // Large touch target (NFR-08)
             child: FilledButton.icon(
-              onPressed: state.isLoading ? null : () => controller.readAllDtcs(),
+              onPressed: state.isLoading
+                  ? null
+                  : () => controller.readAllDtcs(),
               icon: const Icon(Icons.search),
               label: const Text('Read DTCs'),
             ),
@@ -209,7 +211,11 @@ class _ActionButtons extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        icon: const Icon(Icons.warning_amber_rounded, color: Colors.red, size: 48),
+        icon: const Icon(
+          Icons.warning_amber_rounded,
+          color: Colors.red,
+          size: 48,
+        ),
         title: const Text('Clear All DTCs?'),
         content: const Column(
           mainAxisSize: MainAxisSize.min,
@@ -220,10 +226,7 @@ class _ActionButtons extends ConsumerWidget {
               style: TextStyle(fontSize: 16),
             ),
             SizedBox(height: 12),
-            Text(
-              '⚠️ Warning:',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
+            Text('⚠️ Warning:', style: TextStyle(fontWeight: FontWeight.bold)),
             SizedBox(height: 4),
             Text('• This action cannot be undone'),
             Text('• Readiness monitors will be reset'),
@@ -383,8 +386,7 @@ class _DtcListTile extends StatelessWidget {
             dtc.description ?? 'Unknown code — no description available',
             style: TextStyle(
               color: dtc.description != null ? null : Colors.grey,
-              fontStyle:
-                  dtc.description != null ? null : FontStyle.italic,
+              fontStyle: dtc.description != null ? null : FontStyle.italic,
             ),
           ),
         ),
@@ -433,4 +435,3 @@ class _CategoryBadge extends StatelessWidget {
     };
   }
 }
-

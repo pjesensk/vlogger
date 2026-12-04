@@ -19,6 +19,13 @@
 
 - Use `agents/skills/po-business-requirement-to-spec.md` to turn a Jira business requirement into a testable specification; Proxy Product Owner approval is required before decomposition.
 - Use `agents/skills/po-spec-to-jira-work-items.md` to draft and, only after approval, create traceable Jira Feature and Story items.
+- Jira is the only tracker, and these invariants are mandatory (full text: JI-1 to JI-6 in `agents/skills/po-spec-to-jira-work-items.md`):
+  - The batch table is the contract. It has exactly one Feature row plus one Story row per Story, and planned items must equal it exactly.
+  - The hierarchy is requirement ← Feature (issue link) ← Stories (`parent`).
+  - Each Story has an evidence-based Delivery status (`To Do`, `In Progress`, `Done`).
+  - Status moves forward only and never backward.
+  - Re-runs are idempotent and never edit, delete, or re-parent existing items.
+  - Never bypass them by creating or transitioning Jira issues by hand.
 - Product requirements live as `## ` sections in Markdown files directly under `docs/requirements/` (no per-requirement folders; automation discovers them generically); the workflow guide is `docs/agentic-sdlc.md`.
 
 ## Safety and interface rules

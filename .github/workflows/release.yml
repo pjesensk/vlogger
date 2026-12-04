@@ -1,0 +1,245 @@
+name: Release
+
+# Every push to main (a merged pull request): gates -> next version -> candidate images
+# -> promote + sign -> Git tag + GitHub Release.
+# The tag is created last, so a failed run leaves no tag and no version-tagged image
+# (FR-PROD-013, AC-PROD-013, AC-PROD-014). Registry: GHCR, authenticated with GITHUB_TOKEN.
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  version:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+      tag: ${{ steps.next.outputs.tag }}
+      release: ${{ steps.next.outputs.release }}
+      image_prefix: ${{ steps.next.outputs.image_prefix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compute next version
+        id: next
+        run: |
+          python3 .github/scripts/release_version.py
+          echo "image_prefix=${REGISTRY}/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+  candidates:
+    name: Candidate image (${{ matrix.name }})
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { name: backend, context: backend }
+          - { name: simhub, context: simhub }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push the candidate
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.context }}/Containerfile
+          push: true
+          tags: ${{ needs.version.outputs.image_prefix }}/vlogger-${{ matrix.name }}:sha-${{ github.sha }}
+          build-args: VERSION=${{ needs.version.outputs.version }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+      - name: Record the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "$DIGEST" > "${{ matrix.name }}.digest"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.name }}
+          path: ${{ matrix.name }}.digest
+          if-no-files-found: error
+
+  promote:
+    name: Promote and sign (${{ matrix.name }})
+    needs: [version, candidates]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    strategy:
+      fail-fast: true
+      matrix:
+        name: [backend, simhub]
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@v3
+      - uses: actions/download-artifact@v4
+        with:
+          name: digest-${{ matrix.name }}
+          path: digests
+      - name: Tag the tested digest with the version and latest
+        env:
+          IMAGE: ${{ needs.version.outputs.image_prefix }}/vlogger-${{ matrix.name }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          digest="$(cat "digests/${{ matrix.name }}.digest")"
+          docker buildx imagetools create --tag "${IMAGE}:${VERSION}" --tag "${IMAGE}:latest" "${IMAGE}@${digest}"
+      - name: Sign the digest (keyless)
+        env:
+          IMAGE: ${{ needs.version.outputs.image_prefix }}/vlogger-${{ matrix.name }}
+        run: |
+          digest="$(cat "digests/${{ matrix.name }}.digest")"
+          cosign sign --yes "${IMAGE}@${digest}"
+
+  apk:
+    name: Android APK (debug-signed)
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Build the release APK
+        working-directory: frontend
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          flutter build apk --release --build-name "$VERSION" --build-number "$GITHUB_RUN_NUMBER"
+      - name: Name the APK and write its checksum
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          cp frontend/build/app/outputs/flutter-apk/app-release.apk "dist/vlogger-${VERSION}.apk"
+          (cd dist && sha256sum "vlogger-${VERSION}.apk" > "vlogger-${VERSION}.apk.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Tag and GitHub Release
+    needs: [version, promote, apk]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+      TAG: ${{ needs.version.outputs.tag }}
+      PREFIX: ${{ needs.version.outputs.image_prefix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: dist
+      - name: Write the release notes
+        run: |
+          {
+            echo "## VLogger ${VERSION}"
+            echo
+            echo "> **Pre-release.** The Android APK is signed with the Gradle *debug* key and is for"
+            echo "> testing only. It is not for distribution until an upload keystore replaces the debug key."
+            echo
+            echo "### Container images (GHCR)"
+            echo
+            echo "| Image | Version tag | Digest |"
+            echo "| --- | --- | --- |"
+            for name in backend simhub; do
+              echo "| \`${PREFIX}/vlogger-${name}\` | \`${VERSION}\` | \`$(cat "digests/${name}.digest")\` |"
+            done
+            echo
+            echo "Run the released images locally:"
+            echo
+            echo '```bash'
+            echo "VLOGGER_REGISTRY=${PREFIX} VLOGGER_VERSION=${VERSION} docker compose up --no-build"
+            echo '```'
+            echo
+            echo "Verify a signature (keyless, signed by this workflow):"
+            echo
+            echo '```bash'
+            echo "cosign verify ${PREFIX}/vlogger-backend@$(cat digests/backend.digest) \\"
+            echo "  --certificate-identity-regexp '^https://github.com/${GITHUB_REPOSITORY}/\\.github/workflows/release\\.yml@' \\"
+            echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
+            echo '```'
+            echo
+            echo "### Android APK"
+            echo
+            echo "\`vlogger-${VERSION}.apk\` (debug-signed) with \`vlogger-${VERSION}.apk.sha256\`."
+          } > release-notes.md
+          {
+            echo "backend ${PREFIX}/vlogger-backend@$(cat digests/backend.digest)"
+            echo "simhub ${PREFIX}/vlogger-simhub@$(cat digests/simhub.digest)"
+          } > dist/image-digests.txt
+      - name: Create the tag and the pre-release
+        run: |
+          gh release create "$TAG" \
+            --target "$GITHUB_SHA" \
+            --title "VLogger ${VERSION}" \
+            --notes-file release-notes.md \
+            --prerelease \
+            dist/* compose.yaml .env.example

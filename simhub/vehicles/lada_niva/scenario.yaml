@@ -1,0 +1,85 @@
+# SYNTHETIC trip for the Lada Niva profile (frontend/assets/vehicle_profiles/lada_niva.yaml).
+# Not OEM data. Values reproduce the former Flutter-embedded simulator.
+# Story: cold start -> village -> gravel -> hill climb with OVERHEAT (100 C) -> descent.
+schema: 1
+profile: lada_niva
+synthetic: true
+description: Lada Niva trip with a coolant overheat on the hill climb
+seed: 42
+sample_period_ms: 100
+loop: true
+
+adapter:
+  battery_voltage: 13.8
+
+stored_dtcs: [P0217, P0562]   # engine overtemperature, system voltage low
+pending_dtcs: [P0118]         # coolant temperature sensor high input
+
+defaults:
+  # PID 01 is "A%128", which cannot be inverted, so the bytes are given directly:
+  # 0x82 = MIL on (bit 7) + 2 stored DTCs, matching stored_dtcs above.
+  "01": {raw: "82"}
+  "0E": {value: 10, noise: 5}
+  "2F": {value: 45, noise: 3}
+
+phases:
+  - name: cold_start
+    duration_s: 30
+    signals:
+      "0C": {value: 950, noise: 70}
+      "0D": 0
+      "05": {value: 18, noise: 2}
+      "11": 0
+      "0B": {value: 30, noise: 2}
+      "0F": {value: 15, noise: 2}
+      "42": {value: 13.8, noise: 0.2}
+      "04": {value: 12, noise: 3}
+      "1F": {value: 0, end: 30}
+  - name: village
+    duration_s: 30
+    signals:
+      "0C": {value: 2000, noise: 200}
+      "0D": {value: 35, noise: 8}
+      "05": {value: 55, noise: 3}
+      "11": {value: 25, noise: 8}
+      "0B": {value: 58, noise: 5}
+      "0F": {value: 22, noise: 2}
+      "42": {value: 14.0, noise: 0.1}
+      "04": {value: 38, noise: 8}
+      "1F": {value: 30, end: 60}
+  - name: gravel
+    duration_s: 30
+    signals:
+      "0C": {value: 2800, noise: 300}
+      "0D": {value: 18, noise: 5}
+      "05": {value: 82, noise: 3}
+      "11": {value: 50, noise: 10}
+      "0B": {value: 72, noise: 8}
+      "0F": {value: 28, noise: 3}
+      "42": {value: 13.7, noise: 0.2}
+      "04": {value: 65, noise: 10}
+      "1F": {value: 60, end: 90}
+  - name: hill_climb
+    duration_s: 30
+    signals:
+      "0C": {value: 3500, noise: 200}
+      "0D": {value: 12, noise: 3}
+      "05": {value: 100, noise: 3}      # OVERHEAT: the behaviour this scenario exists to show
+      "11": {value: 75, noise: 10}
+      "0B": {value: 85, noise: 5}
+      "0F": {value: 35, noise: 3}
+      "42": {value: 13.4, noise: 0.2}
+      "04": {value: 90, noise: 5}
+      "1F": {value: 90, end: 120}
+  - name: descent
+    duration_s: 30
+    signals:
+      "0C": {value: 1800, noise: 150}
+      "0D": {value: 30, noise: 8}
+      "05": {value: 88, noise: 3}
+      "11": {value: 10, noise: 5}
+      "0B": {value: 45, noise: 5}
+      "0F": {value: 25, noise: 2}
+      "42": {value: 14.0, noise: 0.1}
+      "04": {value: 20, noise: 5}
+      "1F": {value: 120, end: 150}

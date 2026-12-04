@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../providers/telemetry_providers.dart';
 
 /// Settings screen allowing runtime configuration of InfluxDB backend endpoint.
@@ -27,12 +28,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   void initState() {
     super.initState();
-    _urlController = TextEditingController(
-      text: ref.read(influxDbUrlProvider),
-    );
-    _orgController = TextEditingController(
-      text: ref.read(influxDbOrgProvider),
-    );
+    _urlController = TextEditingController(text: ref.read(influxDbUrlProvider));
+    _orgController = TextEditingController(text: ref.read(influxDbOrgProvider));
     _bucketController = TextEditingController(
       text: ref.read(influxDbBucketProvider),
     );
@@ -73,16 +70,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return [
       Text(
         'Backend (InfluxDB)',
-        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
+        style: Theme.of(
+          context,
+        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
       ),
       const SizedBox(height: 4),
       Text(
         'Configure the InfluxDB endpoint for telemetry upload.',
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Colors.grey,
-            ),
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: Colors.grey),
       ),
       const SizedBox(height: 16),
       TextField(
@@ -142,7 +139,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   List<Widget> _buildStatusSection(
-      BuildContext context, UploadState uploadState) {
+    BuildContext context,
+    UploadState uploadState,
+  ) {
     final widgets = <Widget>[];
     if (uploadState.lastUploadTime != null) {
       widgets.addAll([
@@ -150,9 +149,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         const SizedBox(height: 12),
         Text(
           'Last Upload',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+          style: Theme.of(
+            context,
+          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 8),
         ListTile(
@@ -182,9 +181,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       const SizedBox(height: 12),
       Text(
         'App Info',
-        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
+        style: Theme.of(
+          context,
+        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
       ),
       const SizedBox(height: 8),
       const ListTile(
@@ -194,7 +193,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ),
       ListTile(
         leading: const Icon(Icons.developer_mode),
-        title: const Text('Simulator Mode'),
+        title: const Text('Adapter Source'),
+        subtitle: Text(
+          AppConfig.useTcpAdapter
+              ? 'TCP ${AppConfig.tcpAdapterEndpoint} (development)'
+              : 'Bluetooth LE',
+        ),
+      ),
+      ListTile(
+        leading: const Icon(Icons.cloud_outlined),
+        title: const Text('Backend'),
         subtitle: Text(
           ref.read(influxDbUrlProvider).contains('localhost')
               ? 'Development (localhost)'
@@ -208,10 +216,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     // Update all providers — this triggers InfluxDbUploader recreation
     ref.read(influxDbUrlProvider.notifier).state = _urlController.text.trim();
     ref.read(influxDbOrgProvider.notifier).state = _orgController.text.trim();
-    ref.read(influxDbBucketProvider.notifier).state =
-        _bucketController.text.trim();
-    ref.read(influxDbTokenProvider.notifier).state =
-        _tokenController.text.trim();
+    ref.read(influxDbBucketProvider.notifier).state = _bucketController.text
+        .trim();
+    ref.read(influxDbTokenProvider.notifier).state = _tokenController.text
+        .trim();
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(

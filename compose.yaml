@@ -1,0 +1,139 @@
+# VLogger — single Compose file for every runtime service (FR-PROD-012).
+# Implements: NFR-10 (deployable via Podman containers), FR-PROD-007 (SimHub), AC-PROD-011/012.
+#
+# Local build and run:
+#   cp .env.example .env     # set the secrets
+#   podman compose up --build        # or: docker compose up --build
+#
+# Run released images instead of building (see the GitHub Release for the version):
+#   VLOGGER_VERSION=0.1.0 podman compose up --no-build
+#
+# Networks: `backend` (InfluxDB, OTEL Collector, backend) and `simhub` (simulators only).
+# No service joins both, so a simulator cannot reach the backend or its credentials.
+
+x-simhub: &simhub
+  build:
+    context: ./simhub
+    dockerfile: Containerfile
+    args:
+      VERSION: ${VLOGGER_VERSION:-dev}
+  image: ${VLOGGER_REGISTRY:-ghcr.io/pjesensk}/vlogger-simhub:${VLOGGER_VERSION:-dev}
+  user: "10001:10001"
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  networks:
+    - simhub
+  restart: unless-stopped
+
+services:
+  influxdb:
+    image: influxdb:2.7
+    container_name: vlogger-influxdb
+    ports:
+      - "8086:8086"
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+      - influxdb_config:/etc/influxdb2
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=${INFLUXDB_USERNAME:-vlogger}
+      - DOCKER_INFLUXDB_INIT_PASSWORD=${INFLUXDB_PASSWORD:?set INFLUXDB_PASSWORD in .env}
+      - DOCKER_INFLUXDB_INIT_ORG=${INFLUXDB_ORG:-vlogger}
+      - DOCKER_INFLUXDB_INIT_BUCKET=${INFLUXDB_BUCKET:-telemetry}
+      - DOCKER_INFLUXDB_INIT_RETENTION=${INFLUXDB_RETENTION:-365d}
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUXDB_TOKEN:?set INFLUXDB_TOKEN in .env}
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - backend
+    restart: unless-stopped
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.104.0
+    container_name: vlogger-otel-collector
+    ports:
+      - "4317:4317"   # gRPC OTLP receiver
+      - "4318:4318"   # HTTP OTLP receiver
+      - "8888:8888"   # Collector metrics
+    volumes:
+      - ./backend/config/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    environment:
+      - INFLUXDB_TOKEN=${INFLUXDB_TOKEN:?set INFLUXDB_TOKEN in .env}
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    networks:
+      - backend
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Containerfile
+      args:
+        VERSION: ${VLOGGER_VERSION:-dev}
+    image: ${VLOGGER_REGISTRY:-ghcr.io/pjesensk}/vlogger-backend:${VLOGGER_VERSION:-dev}
+    container_name: vlogger-backend
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - INFLUXDB_URL=http://influxdb:8086
+      - INFLUXDB_TOKEN=${INFLUXDB_TOKEN:?set INFLUXDB_TOKEN in .env}
+      - INFLUXDB_ORG=${INFLUXDB_ORG:-vlogger}
+      - INFLUXDB_BUCKET=${INFLUXDB_BUCKET:-telemetry}
+      - SPRING_AI_OPENAI_BASE_URL=${OPENAI_BASE_URL:?set OPENAI_BASE_URL in .env}
+      - SPRING_AI_OPENAI_API_KEY=${OPENAI_API_KEY:?set OPENAI_API_KEY in .env}
+      - SPRING_AI_OPENAI_CHAT_OPTIONS_MODEL=${OPENAI_MODEL:-gpt-4}
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    networks:
+      - backend
+    restart: unless-stopped
+
+  # One SimHub instance per vehicle under simhub/vehicles/. The port is published on
+  # 127.0.0.1 only; the Android emulator reaches the host at 10.0.2.2:<port>.
+  simhub-lada-niva:
+    <<: *simhub
+    container_name: vlogger-simhub-lada-niva
+    ports:
+      - "127.0.0.1:35000:35000"
+    volumes:
+      - ./frontend/assets/vehicle_profiles:/profiles:ro
+      - ./simhub/vehicles:/vehicles:ro
+    command: ["--profile", "/profiles/lada_niva.yaml", "--scenario", "/vehicles/lada_niva/scenario.yaml", "--host", "0.0.0.0", "--port", "35000"]
+
+  simhub-bmw-m140i:
+    <<: *simhub
+    container_name: vlogger-simhub-bmw-m140i
+    ports:
+      - "127.0.0.1:35001:35000"
+    volumes:
+      - ./frontend/assets/vehicle_profiles:/profiles:ro
+      - ./simhub/vehicles:/vehicles:ro
+    command: ["--profile", "/profiles/bmw_m140i.yaml", "--scenario", "/vehicles/bmw_m140i/scenario.yaml", "--host", "0.0.0.0", "--port", "35000"]
+
+  simhub-chevrolet-lacetti:
+    <<: *simhub
+    container_name: vlogger-simhub-chevrolet-lacetti
+    ports:
+      - "127.0.0.1:35002:35000"
+    volumes:
+      - ./frontend/assets/vehicle_profiles:/profiles:ro
+      - ./simhub/vehicles:/vehicles:ro
+    command: ["--profile", "/profiles/chevrolet_lacetti.yaml", "--scenario", "/vehicles/chevrolet_lacetti/scenario.yaml", "--host", "0.0.0.0", "--port", "35000"]
+
+networks:
+  backend:
+  simhub:
+
+volumes:
+  influxdb_data:
+  influxdb_config:

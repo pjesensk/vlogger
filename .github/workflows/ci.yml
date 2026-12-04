@@ -1,0 +1,91 @@
+name: CI
+
+# Component quality gates, image builds (never pushed) and Compose validation.
+# Runs on pull requests and is reused by release.yml (workflow_call) so a release can only
+# follow a green gate run. Holds no secrets and has read-only permissions (NFR-PROD-008).
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    name: Gates (${{ matrix.component }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [flutter, backend, simhub]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        if: matrix.component == 'backend'
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: subosito/flutter-action@v2
+        if: matrix.component == 'flutter'
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Drift sources
+        if: matrix.component == 'flutter'
+        working-directory: frontend
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+      - name: Install gitleaks and osv-scanner
+        run: |
+          .github/scripts/install_gate_tools.sh "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Quality gates
+        run: ./quality-gates.sh "${{ matrix.component }}"
+
+  images:
+    name: Image build (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: backend, context: backend }
+          - { name: simhub, context: simhub }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build without pushing
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.context }}/Containerfile
+          push: false
+          build-args: VERSION=ci-${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  compose:
+    name: Compose validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exactly one Compose file
+        run: |
+          found="$(find . -type f \( -name 'compose*.y*ml' -o -name 'docker-compose*.y*ml' \) -not -path './software-factory/*' -not -path './.git/*' | sort)"
+          echo "$found"
+          [ "$found" = "./compose.yaml" ]
+      - name: Render the root Compose file
+        run: docker compose --env-file .env.example config --quiet
+      - name: Required secrets are enforced
+        run: |
+          if docker compose --env-file /dev/null config --quiet 2>/dev/null; then
+            echo "compose.yaml must fail when required secrets are unset" >&2
+            exit 1
+          fi

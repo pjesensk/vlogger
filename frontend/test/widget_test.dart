@@ -7,11 +7,7 @@ import 'package:vlogger_app/presentation/screens/home/home_screen.dart';
 void main() {
   testWidgets('HomeScreen displays app title and tagline', (tester) async {
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(
-          home: HomeScreen(),
-        ),
-      ),
+      const ProviderScope(child: MaterialApp(home: HomeScreen())),
     );
 
     expect(find.text('VLogger'), findsWidgets);

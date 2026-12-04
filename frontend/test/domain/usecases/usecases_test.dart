@@ -27,8 +27,9 @@ void main() {
 
   group('ClearDtc', () {
     test('delegates to repository and returns success', () async {
-      when(() => mockObdRepo.clearDtcs())
-          .thenAnswer((_) async => const Right(null));
+      when(
+        () => mockObdRepo.clearDtcs(),
+      ).thenAnswer((_) async => const Right(null));
 
       final usecase = ClearDtc(mockObdRepo);
       final result = await usecase.call();
@@ -38,8 +39,9 @@ void main() {
     });
 
     test('returns failure when repository fails', () async {
-      when(() => mockObdRepo.clearDtcs()).thenAnswer(
-          (_) async => const Left(ObdFailure(message: 'timeout')));
+      when(
+        () => mockObdRepo.clearDtcs(),
+      ).thenAnswer((_) async => const Left(ObdFailure(message: 'timeout')));
 
       final usecase = ClearDtc(mockObdRepo);
       final result = await usecase.call();
@@ -50,8 +52,9 @@ void main() {
 
   group('ConnectObd', () {
     test('delegates to bluetooth repository with correct address', () async {
-      when(() => mockBtRepo.connect('AA:BB:CC:DD:EE:FF'))
-          .thenAnswer((_) async => const Right(null));
+      when(
+        () => mockBtRepo.connect('AA:BB:CC:DD:EE:FF'),
+      ).thenAnswer((_) async => const Right(null));
 
       final usecase = ConnectObd(mockBtRepo);
       final result = await usecase.call('AA:BB:CC:DD:EE:FF');
@@ -62,7 +65,8 @@ void main() {
 
     test('returns failure on connection error', () async {
       when(() => mockBtRepo.connect(any())).thenAnswer(
-          (_) async => const Left(BluetoothFailure(message: 'no device')));
+        (_) async => const Left(BluetoothFailure(message: 'no device')),
+      );
 
       final usecase = ConnectObd(mockBtRepo);
       final result = await usecase.call('invalid');
@@ -73,8 +77,9 @@ void main() {
 
   group('DisconnectObd', () {
     test('delegates to bluetooth repository', () async {
-      when(() => mockBtRepo.disconnect())
-          .thenAnswer((_) async => const Right(null));
+      when(
+        () => mockBtRepo.disconnect(),
+      ).thenAnswer((_) async => const Right(null));
 
       final usecase = DisconnectObd(mockBtRepo);
       final result = await usecase.call();
@@ -84,8 +89,9 @@ void main() {
     });
 
     test('returns failure on disconnect error', () async {
-      when(() => mockBtRepo.disconnect()).thenAnswer((_) async =>
-          const Left(BluetoothFailure(message: 'not connected')));
+      when(() => mockBtRepo.disconnect()).thenAnswer(
+        (_) async => const Left(BluetoothFailure(message: 'not connected')),
+      );
 
       final usecase = DisconnectObd(mockBtRepo);
       final result = await usecase.call();
@@ -100,8 +106,9 @@ void main() {
         (name: 'OBD-II Adapter', address: 'AA:BB:CC:DD:EE:FF'),
         (name: 'iCar Pro', address: '11:22:33:44:55:66'),
       ];
-      when(() => mockBtRepo.discoverDevices())
-          .thenAnswer((_) async => Right(devices));
+      when(
+        () => mockBtRepo.discoverDevices(),
+      ).thenAnswer((_) async => Right(devices));
 
       final usecase = DiscoverDevices(mockBtRepo);
       final result = await usecase.call();
@@ -112,7 +119,8 @@ void main() {
 
     test('returns failure when discovery fails', () async {
       when(() => mockBtRepo.discoverDevices()).thenAnswer(
-          (_) async => const Left(BluetoothFailure(message: 'BT off')));
+        (_) async => const Left(BluetoothFailure(message: 'BT off')),
+      );
 
       final usecase = DiscoverDevices(mockBtRepo);
       final result = await usecase.call();
@@ -130,8 +138,9 @@ void main() {
           description: 'O2 Sensor Slow Response',
         ),
       ];
-      when(() => mockObdRepo.readStoredDtcs())
-          .thenAnswer((_) async => Right(dtcs));
+      when(
+        () => mockObdRepo.readStoredDtcs(),
+      ).thenAnswer((_) async => Right(dtcs));
 
       final usecase = ReadDtc(mockObdRepo);
       final result = await usecase.call();
@@ -144,8 +153,9 @@ void main() {
     });
 
     test('returns empty list when no DTCs', () async {
-      when(() => mockObdRepo.readStoredDtcs())
-          .thenAnswer((_) async => const Right([]));
+      when(
+        () => mockObdRepo.readStoredDtcs(),
+      ).thenAnswer((_) async => const Right([]));
 
       final usecase = ReadDtc(mockObdRepo);
       final result = await usecase.call();
@@ -154,8 +164,9 @@ void main() {
     });
 
     test('returns failure on communication error', () async {
-      when(() => mockObdRepo.readStoredDtcs()).thenAnswer(
-          (_) async => const Left(ObdFailure(message: 'timeout')));
+      when(
+        () => mockObdRepo.readStoredDtcs(),
+      ).thenAnswer((_) async => const Left(ObdFailure(message: 'timeout')));
 
       final usecase = ReadDtc(mockObdRepo);
       final result = await usecase.call();
@@ -173,8 +184,9 @@ void main() {
           status: DtcStatus.pending,
         ),
       ];
-      when(() => mockObdRepo.readPendingDtcs())
-          .thenAnswer((_) async => Right(dtcs));
+      when(
+        () => mockObdRepo.readPendingDtcs(),
+      ).thenAnswer((_) async => Right(dtcs));
 
       final usecase = ReadPendingDtc(mockObdRepo);
       final result = await usecase.call();
@@ -186,8 +198,9 @@ void main() {
     });
 
     test('returns failure on error', () async {
-      when(() => mockObdRepo.readPendingDtcs()).thenAnswer(
-          (_) async => const Left(ObdFailure(message: 'err')));
+      when(
+        () => mockObdRepo.readPendingDtcs(),
+      ).thenAnswer((_) async => const Left(ObdFailure(message: 'err')));
 
       final usecase = ReadPendingDtc(mockObdRepo);
       final result = await usecase.call();

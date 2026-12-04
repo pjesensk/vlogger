@@ -65,8 +65,8 @@ final dtcEventLogProvider = StateProvider<List<DtcEvent>>((ref) => []);
 /// Verifies: FR-201, FR-202, FR-205, FR-206, FR-207
 final diagnosticsControllerProvider =
     StateNotifierProvider<DiagnosticsController, DiagnosticsState>((ref) {
-  return DiagnosticsController(ref);
-});
+      return DiagnosticsController(ref);
+    });
 
 /// State for the diagnostics screen.
 class DiagnosticsState {

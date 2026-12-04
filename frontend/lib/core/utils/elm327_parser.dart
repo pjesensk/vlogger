@@ -20,8 +20,10 @@ class Elm327Parser {
   /// Returns null if no version found.
   static String? extractVersion(String response) {
     final cleaned = _clean(response);
-    final match = RegExp(r'ELM327\s+v[\d.]+', caseSensitive: false)
-        .firstMatch(cleaned);
+    final match = RegExp(
+      r'ELM327\s+v[\d.]+',
+      caseSensitive: false,
+    ).firstMatch(cleaned);
     return match?.group(0);
   }
 

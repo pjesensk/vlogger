@@ -102,14 +102,14 @@ public final class InfluxTestHelper {
     }
 
     /**
-     * Create a mock FluxRecord with OBD telemetry fields matching
+     * Create a mock FluxRecord with the stored telemetry record fields (FR-PROD-014) matching
      * TelemetryQueryService.recordToDataPoint key expectations.
      * <p>
      * Shared across AnomalyDetectionTest and TelemetryQueryServiceTest.
      *
-     * @param measurement Measurement name (e.g., "obd_telemetry")
+     * @param measurement Measurement name (e.g., "prometheus")
      * @param pid         PID code (e.g., "0C")
-     * @param metricName  Human-readable metric name (e.g., "RPM")
+     * @param metricName  Profile display name (e.g., "Engine RPM")
      * @param unit        Unit string (e.g., "rpm")
      * @param value       Numeric value
      * @param time        Timestamp

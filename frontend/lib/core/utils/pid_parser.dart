@@ -298,8 +298,7 @@ class _ExpressionParser {
   /// Parses a numeric literal (integer or decimal) at the current position.
   double _parseNumber() {
     final start = _pos;
-    while (_pos < _input.length &&
-        (_input[_pos].contains(RegExp(r'[0-9.]')))) {
+    while (_pos < _input.length && (_input[_pos].contains(RegExp(r'[0-9.]')))) {
       _pos++;
     }
     if (_pos > start) {

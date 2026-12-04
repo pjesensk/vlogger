@@ -49,6 +49,35 @@ def requirement_sections(path):
     return result
 
 
+STATUSES = ("To Do", "In Progress", "Done")
+
+
+def backlog_items(text):
+    """JI-2/JI-4: parse the batch table. Return {item_id: (role, delivery_status)} parsed from the batch table of an approved section.
+
+    The table columns are: ID | Type | Summary | Points | Priority | Delivery status | Dependencies.
+    A row whose Type starts with "Feature" is the Feature; a "Story" row is a Story. The section must
+    contain exactly one Feature and at least one Story, and every status must be one of STATUSES.
+    """
+    items = {}
+    for line in text.splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if not line.lstrip().startswith("|") or len(cells) < 7:
+            continue
+        role = "feature" if cells[1].startswith("Feature") else "story" if cells[1] == "Story" else None
+        if role is None:
+            continue
+        if cells[5] not in STATUSES:
+            fail(f"Backlog item {cells[0]} has delivery status '{cells[5]}'; expected one of {', '.join(STATUSES)}")
+        if cells[0] in items:
+            fail(f"Backlog item {cells[0]} is listed more than once")
+        items[cells[0]] = (role, cells[5])
+    roles = [role for role, _ in items.values()]
+    if roles.count("feature") != 1 or "story" not in roles:
+        fail("The batch table must list exactly one Feature and at least one Story")
+    return items
+
+
 def is_approved(title, text):
     """True when both approvals are recorded; False for a draft; fail on a checked but unnamed approval."""
     approvals = (SPECIFICATION_APPROVAL, BACKLOG_APPROVAL)
@@ -105,7 +134,7 @@ def extract_json(response):
         fail(f"LLM did not return a JSON synchronization plan: {error}")
 
 
-def create_plan(requirement, schema):
+def create_plan(document_id, requirement, schema, items):
     required = ("LLM_URL", "LLM_TOKEN", "LLM_MODEL")
     missing = [name for name in required if not os.environ.get(name)]
     if missing:
@@ -119,9 +148,13 @@ def create_plan(requirement, schema):
     prompt = """You are a Jira delivery-planning agent. Translate the approved Markdown requirement (business input, specification, and proposed Feature/Story backlog) into exactly one JSON object, with no Markdown or explanation. The Jira project metadata is authoritative: use only its issue-type IDs, creatable field IDs, and link-type IDs. Do not create, transition, delete, or modify Jira issues yourself.
 
 Return this schema:
-{"issues":[{"source_id":"stable ID from the document","summary":"...","issue_type_id":"...","description_adf":{...},"labels":["..."],"fields":{},"parent_source_id":null}],"links":[{"source_id":"...","target_source_id":"...","link_type_id":"...","direction":"inward_to_outward"}]}
+{"issues":[{"source_id":"stable ID from the document","role":"requirement|feature|story","summary":"...","issue_type_id":"...","description_adf":{...},"labels":["..."],"fields":{},"parent_source_id":null}],"links":[{"source_id":"...","target_source_id":"...","link_type_id":"...","direction":"inward_to_outward"}]}
 
-Requirements: include each documented backlog item exactly once; preserve its wording, acceptance criteria, traceability, estimates, labels, priorities, parent hierarchy, and dependencies; represent rich descriptions as valid Jira ADF; use stable source IDs present in the Markdown; do not invent values; omit a field when schema does not support it; use an empty links array when no dependencies are documented.
+Jira is the only tracker, so the plan has three levels. (1) Exactly one issue with role "requirement" and source_id equal to the REQUIREMENT_ID value below represents the business requirement itself (summary from the section heading, description from its Business requirement subsection); it has no parent. (2) Exactly one issue with role "feature" (the Feature row of the batch table) with no parent, plus exactly one link whose source_id is the Feature and whose target_source_id is the requirement issue, using a link type from the metadata (prefer one named like Relates or Implements). (3) Every other documented backlog item has role "story" and parent_source_id equal to the Feature source_id. List the requirement first, then the Feature, then the Stories. Use the ID in the first column of the batch table as the source_id of each Feature and Story.
+
+Include each documented backlog item exactly once; preserve its wording, acceptance criteria, traceability, estimates, labels, priorities, delivery-status text, and dependencies; represent rich descriptions as valid Jira ADF; do not invent values; omit a field when schema does not support it. Add a link for each documented story-to-story dependency. The script applies the Delivery status column itself, so never put status into fields.
+
+REQUIREMENT_ID: """ + document_id + "\n\nBACKLOG ITEM IDS AND DELIVERY STATUS: " + json.dumps(items) + """
 
 REQUIREMENT:
 """ + requirement + "\n\nJIRA METADATA:\n" + json.dumps(schema)
@@ -132,13 +165,13 @@ def issue_types(schema):
     return {item["id"]: item for item in schema["project"]["issuetypes"]}
 
 
-def validate_plan(plan, schema):
+def validate_plan(plan, schema, document_id, items):
     if set(plan) != {"issues", "links"} or not isinstance(plan["issues"], list) or not isinstance(plan["links"], list):
         fail("LLM plan must contain only issues and links arrays")
     types = issue_types(schema)
     source_ids = set()
     for issue in plan["issues"]:
-        required = {"source_id", "summary", "issue_type_id", "description_adf", "labels", "fields", "parent_source_id"}
+        required = {"source_id", "role", "summary", "issue_type_id", "description_adf", "labels", "fields", "parent_source_id"}
         if set(issue) != required or not all(isinstance(issue[key], str) and issue[key] for key in ("source_id", "summary", "issue_type_id")):
             fail("Every LLM-planned issue must have the required typed fields")
         if issue["source_id"] in source_ids:
@@ -161,7 +194,30 @@ def validate_plan(plan, schema):
             fail("Every LLM-planned link must have supported source, target, type, and direction")
         if link["source_id"] not in source_ids or link["target_source_id"] not in source_ids or link["link_type_id"] not in links:
             fail("Plan link references an unknown item or Jira link type")
+    validate_hierarchy(plan, document_id, items)
     return source_ids
+
+
+def validate_hierarchy(plan, document_id, items):
+    """JI-1/JI-2/JI-3: requirement <- Feature (link) <- Stories (parent), matching the batch table exactly."""
+    by_role = {role: [issue for issue in plan["issues"] if issue["role"] == role] for role in ("requirement", "feature", "story")}
+    if sum(len(group) for group in by_role.values()) != len(plan["issues"]):
+        fail("Every planned issue must have the role requirement, feature, or story")
+    if len(by_role["requirement"]) != 1 or by_role["requirement"][0]["source_id"] != document_id:
+        fail(f"Plan must contain exactly one requirement issue with source ID {document_id}")
+    if len(by_role["feature"]) != 1:
+        fail("Plan must contain exactly one Feature")
+    requirement, feature = by_role["requirement"][0], by_role["feature"][0]
+    if requirement["parent_source_id"] or feature["parent_source_id"]:
+        fail("The requirement and the Feature must not have a parent")
+    planned = {issue["source_id"]: issue["role"] for issue in plan["issues"] if issue["role"] != "requirement"}
+    documented = {item_id: role for item_id, (role, _) in items.items()}
+    if planned != documented:
+        fail(f"Planned Feature/Stories {sorted(planned)} do not match the batch table {sorted(documented)}")
+    if any(story["parent_source_id"] != feature["source_id"] for story in by_role["story"]):
+        fail("Every Story must have the Feature as its parent")
+    if not any(link["source_id"] == feature["source_id"] and link["target_source_id"] == requirement["source_id"] for link in plan["links"]):
+        fail("The Feature must be linked to the requirement issue")
 
 
 def sync_label(document_id, source_id):
@@ -177,7 +233,34 @@ def find_issue(jira, label):
     return issues[0]["key"] if issues else None
 
 
-def apply_plan(jira, plan, document_id):
+CATEGORY = {"To Do": "new", "In Progress": "indeterminate", "Done": "done"}
+RANK = {"new": 0, "indeterminate": 1, "done": 2}
+
+
+def apply_status(jira, key, status):
+    """JI-5: move an issue forward to the documented delivery status; never move it backward."""
+    target = CATEGORY[status]
+    for _ in range(2):
+        current = jira.request("GET", f"/issue/{key}?fields=status")["fields"]["status"]
+        category = current["statusCategory"]["key"]
+        if RANK.get(category, 0) >= RANK[target]:
+            print(f"{key} is {current['name']}; documented status is {status}")
+            return
+        transitions = jira.request("GET", f"/issue/{key}/transitions").get("transitions", [])
+        # Prefer a direct move to the target category; otherwise step through In Progress once.
+        step = next((t for t in transitions if t["to"]["statusCategory"]["key"] == target), None) or next(
+            (t for t in transitions if t["to"]["statusCategory"]["key"] == "indeterminate" and RANK[target] > 1), None
+        )
+        if step is None:
+            fail(f"{key} cannot be moved to {status}: no permitted Jira transition from {current['name']}")
+        jira.request("POST", f"/issue/{key}/transitions", {"transition": {"id": step["id"]}})
+        print(f"Transitioned {key}: {current['name']} -> {step['to']['name']}")
+    final = jira.request("GET", f"/issue/{key}?fields=status")["fields"]["status"]
+    if RANK.get(final["statusCategory"]["key"], 0) < RANK[target]:
+        fail(f"{key} did not reach {status}; it is {final['name']}")
+
+
+def apply_plan(jira, plan, document_id, items):
     keys = {}
     for issue in plan["issues"]:
         label = sync_label(document_id, issue["source_id"])
@@ -201,6 +284,8 @@ def apply_plan(jira, plan, document_id):
         ):
             continue
         jira.request("POST", "/issueLink", {"type": {"id": link["link_type_id"]}, "inwardIssue": {"key": keys[link["source_id"]]}, "outwardIssue": {"key": keys[link["target_source_id"]]}})
+    for source_id, (_, status) in items.items():
+        apply_status(jira, keys[source_id], status)
     for source_id, key in keys.items():
         result = jira.request("GET", f"/issue/{key}?fields=labels")
         if sync_label(document_id, source_id) not in result["fields"].get("labels", []):
@@ -216,7 +301,7 @@ def main():
     approved = []
     for document_id, title, text in requirement_sections(args.requirements):
         if is_approved(title, text):
-            approved.append((document_id, text))
+            approved.append((document_id, text, backlog_items(text)))
             print(f"Approved: {title}")
         else:
             print(f"Skipped draft: {title}")
@@ -224,10 +309,10 @@ def main():
         return
     jira = Jira()
     schema = jira_schema(jira)
-    for document_id, text in approved:
-        plan = create_plan(text, schema)
-        validate_plan(plan, schema)
-        apply_plan(jira, plan, document_id)
+    for document_id, text, items in approved:
+        plan = create_plan(document_id, text, schema, items)
+        validate_plan(plan, schema, document_id, items)
+        apply_plan(jira, plan, document_id, items)
 
 
 if __name__ == "__main__":

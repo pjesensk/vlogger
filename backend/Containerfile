@@ -1,4 +1,5 @@
-# VLogger Backend — Multi-stage Dockerfile
+# VLogger Backend — Multi-stage Containerfile
+# Build from the backend/ directory:  podman build -f Containerfile --build-arg VERSION=X.Y.Z -t vlogger-backend .
 # Implements: NFR-10 (deployable via Podman containers)
 # Runtime: JDK 25 (Eclipse Temurin)
 
@@ -17,10 +18,21 @@ RUN ./gradlew bootJar --no-daemon -x test -x checkstyleMain -x spotbugsMain
 
 # Stage 2: Runtime
 FROM eclipse-temurin:25-jre
+
+ARG VERSION=dev
+LABEL org.opencontainers.image.title="vlogger-backend" \
+      org.opencontainers.image.description="VLogger dashboard and analytics service" \
+      org.opencontainers.image.source="https://github.com/pjesensk/vlogger" \
+      org.opencontainers.image.version="${VERSION}"
+
+RUN groupadd --system --gid 10001 vlogger \
+ && useradd --system --uid 10001 --gid vlogger --home-dir /nonexistent --shell /usr/sbin/nologin vlogger
+
 WORKDIR /app
 
 COPY --from=builder /app/build/libs/*.jar app.jar
 
+USER 10001:10001
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 \

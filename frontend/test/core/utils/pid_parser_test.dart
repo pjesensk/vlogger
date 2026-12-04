@@ -328,10 +328,7 @@ void main() {
     });
 
     test('evaluates (A/2)-64', () {
-      expect(
-        PidParser.evaluateFormula('(A/2)-64', [140]),
-        closeTo(6.0, 0.01),
-      );
+      expect(PidParser.evaluateFormula('(A/2)-64', [140]), closeTo(6.0, 0.01));
     });
 
     test('evaluates ((A*256)+B)*0.1', () {

@@ -33,22 +33,21 @@ class ObdRepositoryImpl implements ObdRepository {
     // Send Mode 03 command to read stored DTCs
     final result = await _bluetoothRepository.sendCommand(ObdModes.readDtc);
 
-    return result.fold(
-      (failure) => Left(failure),
-      (response) {
-        // Check for communication errors
-        if (Elm327Parser.isError(response)) {
-          return Left(Failure.obd(
+    return result.fold((failure) => Left(failure), (response) {
+      // Check for communication errors
+      if (Elm327Parser.isError(response)) {
+        return Left(
+          Failure.obd(
             message: 'Failed to read DTCs: adapter error',
             rawResponse: response,
-          ));
-        }
+          ),
+        );
+      }
 
-        // Parse the DTC response
-        final dtcs = DtcParser.parseStoredDtcs(response);
-        return Right(dtcs);
-      },
-    );
+      // Parse the DTC response
+      final dtcs = DtcParser.parseStoredDtcs(response);
+      return Right(dtcs);
+    });
   }
 
   @override
@@ -62,22 +61,21 @@ class ObdRepositoryImpl implements ObdRepository {
     // Send Mode 07 command to read pending DTCs
     final result = await _bluetoothRepository.sendCommand(ObdModes.pendingDtc);
 
-    return result.fold(
-      (failure) => Left(failure),
-      (response) {
-        // Check for communication errors
-        if (Elm327Parser.isError(response)) {
-          return Left(Failure.obd(
+    return result.fold((failure) => Left(failure), (response) {
+      // Check for communication errors
+      if (Elm327Parser.isError(response)) {
+        return Left(
+          Failure.obd(
             message: 'Failed to read pending DTCs: adapter error',
             rawResponse: response,
-          ));
-        }
+          ),
+        );
+      }
 
-        // Parse the DTC response
-        final dtcs = DtcParser.parsePendingDtcs(response);
-        return Right(dtcs);
-      },
-    );
+      // Parse the DTC response
+      final dtcs = DtcParser.parsePendingDtcs(response);
+      return Right(dtcs);
+    });
   }
 
   @override
@@ -91,27 +89,28 @@ class ObdRepositoryImpl implements ObdRepository {
     // Send Mode 04 command to clear DTCs
     final result = await _bluetoothRepository.sendCommand(ObdModes.clearDtc);
 
-    return result.fold(
-      (failure) => Left(failure),
-      (response) {
-        // Check for communication errors
-        if (Elm327Parser.isError(response)) {
-          return Left(Failure.obd(
+    return result.fold((failure) => Left(failure), (response) {
+      // Check for communication errors
+      if (Elm327Parser.isError(response)) {
+        return Left(
+          Failure.obd(
             message: 'Failed to clear DTCs: adapter error',
             rawResponse: response,
-          ));
-        }
+          ),
+        );
+      }
 
-        // Verify the ECU confirmed the clear
-        if (!DtcParser.isClearSuccessful(response)) {
-          return Left(Failure.obd(
+      // Verify the ECU confirmed the clear
+      if (!DtcParser.isClearSuccessful(response)) {
+        return Left(
+          Failure.obd(
             message: 'ECU did not confirm DTC clear',
             rawResponse: response,
-          ));
-        }
+          ),
+        );
+      }
 
-        return const Right(null);
-      },
-    );
+      return const Right(null);
+    });
   }
 }

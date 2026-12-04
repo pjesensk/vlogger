@@ -1,0 +1,102 @@
+# SYNTHETIC trip for the BMW M140i profile (frontend/assets/vehicle_profiles/bmw_m140i.yaml).
+# Not OEM data. Values reproduce the former Flutter-embedded simulator; the Mode 22 boost,
+# charge-air and oil values are invented to be consistent with MAP and coolant.
+# Story: cold start -> warm-up -> city -> highway -> battery voltage drop (11.2 V).
+schema: 1
+profile: bmw_m140i
+synthetic: true
+description: BMW M140i trip with a late control-module voltage anomaly
+seed: 42
+sample_period_ms: 100
+loop: true
+
+adapter:
+  battery_voltage: 14.2
+
+stored_dtcs: [P0300, P0171]   # random misfire, system too lean (bank 1)
+pending_dtcs: [P0420]         # catalyst efficiency below threshold
+
+defaults:
+  "0E": {value: 10, noise: 5}
+
+phases:
+  - name: cold_start
+    duration_s: 30
+    signals:
+      "0C": {value: 800, noise: 50}
+      "0D": 0
+      "05": {value: 25, noise: 2}
+      "0B": {value: 33, noise: 2}
+      "11": 0
+      "04": {value: 15, noise: 3}
+      "42": {value: 14.2, noise: 0.1}
+      "0F": {value: 22, noise: 2}
+      "10": {value: 2.5, noise: 0.3}
+      "2C01": {value: 330, noise: 20}
+      "2C02": 330
+      "2C04": {value: 25, noise: 2}
+      "2C05": {value: 20, noise: 2}
+  - name: warm_up
+    duration_s: 30
+    signals:
+      "0C": {value: 1200, noise: 100}
+      "0D": {value: 15, noise: 5}
+      "05": {value: 55, noise: 3}
+      "0B": {value: 45, noise: 5}
+      "11": {value: 12, noise: 5}
+      "04": {value: 25, noise: 5}
+      "42": {value: 14.1, noise: 0.1}
+      "0F": {value: 28, noise: 2}
+      "10": {value: 8, noise: 2}
+      "2C01": {value: 450, noise: 50}
+      "2C02": 450
+      "2C04": {value: 30, noise: 2}
+      "2C05": {value: 50, noise: 3}
+  - name: city
+    duration_s: 30
+    signals:
+      "0C": {value: 2200, noise: 300}
+      "0D": {value: 48, noise: 10}
+      "05": {value: 85, noise: 3}
+      "0B": {value: 85, noise: 10}
+      "11": {value: 30, noise: 10}
+      "04": {value: 45, noise: 10}
+      "42": {value: 14.2, noise: 0.1}
+      "0F": {value: 35, noise: 3}
+      "10": {value: 22, noise: 5}
+      "2C01": {value: 850, noise: 100}
+      "2C02": 900
+      "2C04": {value: 40, noise: 3}
+      "2C05": {value: 85, noise: 3}
+  - name: highway
+    duration_s: 30
+    signals:
+      "0C": {value: 4500, noise: 500}
+      "0D": {value: 125, noise: 15}
+      "05": {value: 90, noise: 2}
+      "0B": {value: 165, noise: 15}
+      "11": {value: 72, noise: 15}
+      "04": {value: 75, noise: 10}
+      "42": {value: 14.0, noise: 0.1}
+      "0F": {value: 45, noise: 3}
+      "10": {value: 55, noise: 10}
+      "2C01": {value: 1650, noise: 150}
+      "2C02": 1700
+      "2C04": {value: 55, noise: 4}
+      "2C05": {value: 100, noise: 3}
+  - name: voltage_anomaly
+    duration_s: 30
+    signals:
+      "0C": {value: 3800, noise: 200}
+      "0D": {value: 115, noise: 10}
+      "05": {value: 91, noise: 2}
+      "0B": {value: 145, noise: 10}
+      "11": {value: 50, noise: 10}
+      "04": {value: 60, noise: 8}
+      "42": {value: 11.2, noise: 0.3}   # the anomaly this scenario exists to show
+      "0F": {value: 42, noise: 3}
+      "10": {value: 40, noise: 8}
+      "2C01": {value: 1450, noise: 100}
+      "2C02": 1500
+      "2C04": {value: 50, noise: 3}
+      "2C05": {value: 102, noise: 3}

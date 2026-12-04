@@ -3,23 +3,29 @@
 # Implements: G.2b (Verify Spring Boot queries return expected data)
 #
 # This script queries the Spring Boot backend REST API endpoints
-# and checks that the test data is returned correctly.
+# and checks that SimHub-sourced data is returned correctly (FR-PROD-014).
 #
 # Prerequisites:
-#   - Full stack running: podman-compose up -d
-#   - Test data loaded: ./load-test-data.sh
+#   - Full stack running: podman compose up -d (repository root)
+#   - Data uploaded by the frontend from a SimHub vehicle. SimHub is the only
+#     simulated data source; run ./simhub-e2e.sh to produce it.
 #
 # Usage:
-#   ./verify-backend.sh [backend_url]
+#   ./verify-backend.sh [backend_url] [vehicle_id]
+#   vehicle_id defaults to bmw_m140i (also lada_niva, chevrolet_lacetti).
+#   Stored metric_name values are the vehicle profile's PID names verbatim,
+#   e.g. "Engine RPM" and "Coolant Temperature".
 
 set -euo pipefail
 
 BACKEND_URL="${1:-http://localhost:8080}"
+VEHICLE="${2:-bmw_m140i}"
 PASS=0
 FAIL=0
 
 echo "=== VLogger Integration Test: Backend API Verification ==="
 echo "  Backend URL: $BACKEND_URL"
+echo "  Vehicle:     $VEHICLE"
 echo ""
 
 # Helper function for test assertions
@@ -61,21 +67,21 @@ echo ""
 echo "--- Telemetry API ---"
 check "List vehicles" \
     "${BACKEND_URL}/api/v1/telemetry/vehicles" \
-    "bmw_m140i"
+    "$VEHICLE"
 
 # --- Test 3: Latest readings for BMW ---
-check "Latest readings (bmw_m140i)" \
-    "${BACKEND_URL}/api/v1/telemetry/bmw_m140i/latest" \
-    "engine_rpm"
+check "Latest readings ($VEHICLE)" \
+    "${BACKEND_URL}/api/v1/telemetry/${VEHICLE}/latest" \
+    "Engine RPM"
 
 # --- Test 4: History query ---
 check "History (last 1h)" \
-    "${BACKEND_URL}/api/v1/telemetry/bmw_m140i/history" \
-    "coolant_temp"
+    "${BACKEND_URL}/api/v1/telemetry/${VEHICLE}/history" \
+    "Coolant Temperature"
 
 # --- Test 5: Trip summaries via insights ---
 check "Trip summaries" \
-    "${BACKEND_URL}/api/v1/insights/bmw_m140i/trips?limit=5" \
+    "${BACKEND_URL}/api/v1/insights/${VEHICLE}/trips?limit=5" \
     "session"
 
 # --- Test 6: Insights endpoint (requires LLM — may timeout gracefully) ---
@@ -83,7 +89,7 @@ echo ""
 echo "--- Insights API ---"
 echo -n "  [Insights endpoint reachable] "
 INSIGHT_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-    -X POST "${BACKEND_URL}/api/v1/insights/bmw_m140i/ask" \
+    -X POST "${BACKEND_URL}/api/v1/insights/${VEHICLE}/ask" \
     -H "Content-Type: application/json" \
     -d '{"question":"What is the current status?"}' \
     --max-time 45 2>/dev/null || echo "000")
@@ -103,7 +109,7 @@ fi
 echo ""
 echo "--- Direct InfluxDB Verification ---"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ENV_FILE="${SCRIPT_DIR}/../.env"
+ENV_FILE="${SCRIPT_DIR}/../../.env"
 if [ -f "$ENV_FILE" ]; then
     set -a
     source "$ENV_FILE"
@@ -119,7 +125,7 @@ if [ -n "$INFLUXDB_TOKEN" ]; then
         -X POST "${INFLUXDB_URL}/api/v2/query?org=${INFLUXDB_ORG}" \
         -H "Authorization: Token ${INFLUXDB_TOKEN}" \
         -H "Content-Type: application/vnd.flux" \
-        -d 'from(bucket:"telemetry") |> range(start:-1h) |> filter(fn:(r) => r.vehicle_id == "bmw_m140i") |> count()' \
+        -d 'from(bucket:"telemetry") |> range(start:-1h) |> filter(fn:(r) => r.vehicle_id == "'"${VEHICLE}"'") |> count()' \
         2>/dev/null)
     INFLUX_CODE=$(echo "$INFLUX_RESPONSE" | tail -1)
     

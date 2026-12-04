@@ -34,6 +34,7 @@ frontend/android/app/release/
 # --- Backend ---
 backend/build/
 backend/.gradle/
+.env
 backend/.env
 
 # --- Quality Gate Artifacts ---
@@ -48,3 +49,14 @@ codeql-db/
 *.env.local
 *.key
 *.pem
+
+# --- SimHub (Python) ---
+simhub/engine/.venv/
+simhub/engine/.pytest_cache/
+simhub/engine/.ruff_cache/
+simhub/engine/.coverage
+simhub/engine/**/__pycache__/
+simhub/engine/src/*.egg-info/
+
+# --- Python ---
+__pycache__/

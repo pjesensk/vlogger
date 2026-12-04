@@ -35,9 +35,7 @@ class _TelemetryEventLogState extends State<TelemetryEventLog> {
     if (_autoScroll && widget.entries.length > oldWidget.entries.length) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_scrollController.hasClients) {
-          _scrollController.jumpTo(
-            _scrollController.position.maxScrollExtent,
-          );
+          _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
         }
       });
     }
@@ -45,7 +43,8 @@ class _TelemetryEventLogState extends State<TelemetryEventLog> {
 
   void _onScroll() {
     if (_scrollController.hasClients) {
-      final atBottom = _scrollController.offset >=
+      final atBottom =
+          _scrollController.offset >=
           _scrollController.position.maxScrollExtent - 50;
       if (atBottom != _autoScroll) {
         setState(() => _autoScroll = atBottom);

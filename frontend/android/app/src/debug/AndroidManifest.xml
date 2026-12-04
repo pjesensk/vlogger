@@ -2,6 +2,14 @@
     <!-- The INTERNET permission is required for development. Specifically,
          the Flutter tool needs it to communicate with the running application
          to allow setting breakpoints, to provide hot reload, etc.
+
+         DEVELOPMENT ONLY: it also lets the TCP adapter source
+         (--dart-define=ADAPTER_SOURCE=tcp) reach the SimHub simulator. That link
+         is unauthenticated plaintext, so the permission is declared only in the
+         debug and profile manifests and the TCP source is ignored in release
+         builds (AppConfig.useTcpAdapter). dart:io sockets are not subject to
+         usesCleartextTraffic, which only governs HTTP stacks.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
 </manifest>
+

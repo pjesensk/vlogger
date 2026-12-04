@@ -6,7 +6,8 @@
 /// The repository layer (BluetoothRepositoryImpl) orchestrates this with
 /// error handling and state management.
 ///
-/// Implemented: BluetoothBleDatasourceImpl (BLE GATT) + SimulatorElm327Datasource.
+/// Implemented: BluetoothBleDatasourceImpl (BLE GATT) and TcpElm327DatasourceImpl
+/// (ELM327 over TCP for the SimHub simulator or a Wi-Fi adapter).
 abstract class BluetoothDatasource {
   /// Start scanning for Bluetooth Classic devices.
   Stream<BluetoothDeviceInfo> discoverDevices();

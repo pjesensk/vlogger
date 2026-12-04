@@ -1,0 +1,89 @@
+# Vehicle Profile: Lada Niva
+# Basic OBD-II support with limited PID set.
+# Protocol: ISO 9141-2 or KWP2000 (auto-detect)
+
+vehicle:
+  name: "Lada Niva"
+  year: 2020
+  protocol: "auto"  # ATSP0
+
+pids:
+  standard:
+    - pid: "01"
+      name: "MIL/DTC Count"
+      unit: "codes"
+      formula: "A%128"
+      min: 0
+      max: 127
+    - pid: "0C"
+      name: "Engine RPM"
+      unit: "rpm"
+      formula: "((A*256)+B)/4"
+      min: 0
+      max: 6000
+    - pid: "0D"
+      name: "Vehicle Speed"
+      unit: "km/h"
+      formula: "A"
+      min: 0
+      max: 180
+    - pid: "05"
+      name: "Coolant Temperature"
+      unit: "°C"
+      formula: "A-40"
+      min: -40
+      max: 215
+    - pid: "04"
+      name: "Engine Load"
+      unit: "%"
+      formula: "(A*100)/255"
+      min: 0
+      max: 100
+    - pid: "0B"
+      name: "Intake MAP"
+      unit: "kPa"
+      formula: "A"
+      min: 0
+      max: 255
+    - pid: "0F"
+      name: "Intake Air Temp"
+      unit: "°C"
+      formula: "A-40"
+      min: -40
+      max: 215
+    - pid: "11"
+      name: "Throttle Position"
+      unit: "%"
+      formula: "(A*100)/255"
+      min: 0
+      max: 100
+    - pid: "0E"
+      name: "Timing Advance"
+      unit: "°"
+      formula: "(A/2)-64"
+      min: -64
+      max: 63.5
+    - pid: "42"
+      name: "Battery Voltage"
+      unit: "V"
+      formula: "((A*256)+B)/1000"
+      min: 0
+      max: 16
+    - pid: "1F"
+      name: "Run Time"
+      unit: "sec"
+      formula: "(A*256)+B"
+      min: 0
+      max: 65535
+    - pid: "2F"
+      name: "Fuel Level"
+      unit: "%"
+      formula: "(A*100)/255"
+      min: 0
+      max: 100
+
+  extended: []  # Lada Niva does not support extended PIDs
+
+logging:
+  default_frequency_hz: 2
+  max_frequency_hz: 5

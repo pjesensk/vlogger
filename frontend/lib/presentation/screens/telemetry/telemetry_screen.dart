@@ -32,9 +32,9 @@ class TelemetryScreen extends ConsumerWidget {
           IconButton(
             icon: const Icon(Icons.history),
             tooltip: 'Session history',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SessionsScreen()),
-            ),
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const SessionsScreen())),
           ),
           _FrequencySelector(frequency: frequency),
         ],
@@ -82,10 +82,12 @@ class _FrequencySelector extends ConsumerWidget {
       onSelected: (hz) =>
           ref.read(loggingFrequencyProvider.notifier).state = hz,
       itemBuilder: (_) => [1, 2, 5, 10]
-          .map((hz) => PopupMenuItem(
-                value: hz,
-                child: Text('$hz Hz${hz == frequency ? ' ✓' : ''}'),
-              ))
+          .map(
+            (hz) => PopupMenuItem(
+              value: hz,
+              child: Text('$hz Hz${hz == frequency ? ' ✓' : ''}'),
+            ),
+          )
           .toList(),
     );
   }
@@ -166,9 +168,7 @@ class _StatusBar extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             '@ $frequency Hz',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: Colors.blue,
-            ),
+            style: theme.textTheme.labelSmall?.copyWith(color: Colors.blue),
           ),
         ],
       ),
@@ -193,16 +193,16 @@ class _EmptyState extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             'No telemetry data',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: Colors.grey.shade600,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(color: Colors.grey.shade600),
           ),
           const SizedBox(height: 8),
           Text(
             'Press the record button to start logging',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Colors.grey.shade500,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: Colors.grey.shade500),
           ),
         ],
       ),
@@ -248,10 +248,7 @@ class _LoggingFAB extends ConsumerWidget {
     if (isLogging) {
       controller.stopLogging();
     } else {
-      controller.startLogging(
-        profile: profile,
-        frequencyHz: frequency,
-      );
+      controller.startLogging(profile: profile, frequencyHz: frequency);
     }
   }
 }
@@ -280,8 +277,11 @@ class _DtcBanner extends ConsumerWidget {
       color: Colors.orange.shade100,
       child: Row(
         children: [
-          Icon(Icons.warning_amber_rounded,
-              color: Colors.orange.shade800, size: 20),
+          Icon(
+            Icons.warning_amber_rounded,
+            color: Colors.orange.shade800,
+            size: 20,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -356,14 +356,11 @@ class _SyncButton extends ConsumerWidget {
     }
 
     final profileFilename = ref.read(selectedProfileFilenameProvider);
-    final vehicleId =
-        profileFilename.replaceAll('.yaml', '');
+    final vehicleId = profileFilename.replaceAll('.yaml', '');
 
-    final success =
-        await ref.read(uploadControllerProvider.notifier).uploadSession(
-              sessionId: session!.id!,
-              vehicleId: vehicleId,
-            );
+    final success = await ref
+        .read(uploadControllerProvider.notifier)
+        .uploadSession(sessionId: session!.id!, vehicleId: vehicleId);
 
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

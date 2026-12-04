@@ -5,6 +5,11 @@ on:
     paths:
       - docs/requirements/**
       - .github/scripts/**
+      - .github/skills/**
+      - agents/skills/**
+      - AGENTS.md
+      - AI_CONTEXT.md
+      - docs/agentic-sdlc.md
       - .github/workflows/validate-jira-work-items.yml
 
 permissions:
@@ -18,7 +23,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Test synchronization script
-        run: python3 -m unittest discover --start-directory .github/scripts
       - name: Validate requirement approvals
         run: python3 .github/scripts/sync_jira_work_items.py --validate

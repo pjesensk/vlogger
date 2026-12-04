@@ -22,39 +22,52 @@ graph LR
 ### Run with Podman Compose
 
 ```bash
-cd backend
+# From the repository root (the only Compose file is ../compose.yaml)
 cp .env.example .env
-# Edit .env with your secrets (InfluxDB token, OpenAI key)
+# Edit .env with your secrets (InfluxDB password and token, OpenAI key)
 
-podman compose up -d
+podman compose up -d --build
 ```
+
+The image is built from `backend/Containerfile` with `VERSION` as a build argument. Released images are published as `ghcr.io/<owner>/vlogger-backend:X.Y.Z`.
 
 ### Run Spring Boot locally (dev mode)
 
 ```bash
-cd backend
-
-# Start InfluxDB + OTEL Collector only
+# Start InfluxDB + OTEL Collector only (from the repository root)
 podman compose up -d otel-collector influxdb
 
 # Run Spring Boot
+cd backend
 ./gradlew bootRun
 ```
 
-### Load Test Data & Verify
+### Test Data & Verify
+
+There are no hand-written telemetry fixtures. SimHub is the only simulated data source: the frontend reads a SimHub vehicle over the ELM327 TCP transport and uploads it with `InfluxDbUploader`, exactly as it would for a physical adapter.
 
 ```bash
 cd backend/test
 
-# Load multi-vehicle test telemetry (BMW M140i + Lada Niva)
-./load-test-data.sh
+# SimHub -> frontend -> InfluxDB, then verify-backend.sh (needs the stack and the Flutter SDK)
+./simhub-e2e.sh bmw_m140i        # or lada_niva, chevrolet_lacetti
 
-# Verify backend API (7 checks)
-./verify-backend.sh
+# Verify backend API for a vehicle (7 checks)
+./verify-backend.sh http://localhost:8080 bmw_m140i
 
 # Verify AI insights endpoint (requires LLM)
-./verify-insights.sh
+./verify-insights.sh http://localhost:8080 bmw_m140i
 ```
+
+### Telemetry record schema
+
+Every stored record, from a real ELM327 adapter or SimHub, has the single schema written by `influxdb_uploader.dart` (FR-PROD-014):
+
+```
+prometheus,vehicle_id=<id>,pid=<HEX>,metric_name=<profile name>,unit=<profile unit> gauge=<float> <ns>
+```
+
+Analytics key on the hex `pid` tag. `metric_name` is the vehicle profile's PID name (for example `Engine RPM`) and differs per profile.
 
 ## API Endpoints
 

@@ -1,0 +1,188 @@
+# Vehicle Profile: Chevrolet Lacetti 2005 1.4 F14D3 (70kW)
+# Comprehensive OBD-II PID set for idle instability troubleshooting.
+# Protocol: ISO 15765-4 CAN (11-bit, 500kbaud) — auto-detect
+#
+# Diagnostic focus: Idle hunting / rough idle / stalling
+# Key sensors: Fuel trims, O2 sensors, MAP, MAF, throttle, IAT, timing
+
+vehicle:
+  name: "Chevrolet Lacetti 1.4"
+  year: 2005
+  protocol: "auto"  # ATSP0 (will detect CAN automatically)
+
+pids:
+  standard:
+    - pid: "03"
+      name: "Fuel System Status"
+      unit: "bitmask"
+      formula: "A"
+      min: 0
+      max: 255
+    - pid: "04"
+      name: "Calculated Engine Load"
+      unit: "%"
+      formula: "(A*100)/255"
+      min: 0
+      max: 100
+    - pid: "05"
+      name: "Coolant Temperature"
+      unit: "°C"
+      formula: "A-40"
+      min: -40
+      max: 215
+    - pid: "06"
+      name: "Short-Term Fuel Trim Bank 1"
+      unit: "%"
+      formula: "(A-128)*100/128"
+      min: -100
+      max: 99.2
+    - pid: "07"
+      name: "Long-Term Fuel Trim Bank 1"
+      unit: "%"
+      formula: "(A-128)*100/128"
+      min: -100
+      max: 99.2
+    - pid: "0B"
+      name: "Intake Manifold Pressure"
+      unit: "kPa"
+      formula: "A"
+      min: 0
+      max: 255
+    - pid: "0C"
+      name: "Engine RPM"
+      unit: "rpm"
+      formula: "((A*256)+B)/4"
+      min: 0
+      max: 6500
+    - pid: "0D"
+      name: "Vehicle Speed"
+      unit: "km/h"
+      formula: "A"
+      min: 0
+      max: 180
+    - pid: "0E"
+      name: "Timing Advance"
+      unit: "° before TDC"
+      formula: "(A/2)-64"
+      min: -64
+      max: 63.5
+    - pid: "0F"
+      name: "Intake Air Temperature"
+      unit: "°C"
+      formula: "A-40"
+      min: -40
+      max: 215
+    - pid: "10"
+      name: "MAF Air Flow Rate"
+      unit: "g/s"
+      formula: "((A*256)+B)/100"
+      min: 0
+      max: 655.35
+    - pid: "11"
+      name: "Throttle Position"
+      unit: "%"
+      formula: "(A*100)/255"
+      min: 0
+      max: 100
+    - pid: "14"
+      name: "O2 Sensor B1S1 Voltage"
+      unit: "V"
+      formula: "A/200"
+      min: 0
+      max: 1.275
+    - pid: "15"
+      name: "O2 Sensor B1S2 Voltage"
+      unit: "V"
+      formula: "A/200"
+      min: 0
+      max: 1.275
+    - pid: "1C"
+      name: "OBD Standard"
+      unit: "enum"
+      formula: "A"
+      min: 0
+      max: 255
+    - pid: "1F"
+      name: "Run Time Since Start"
+      unit: "sec"
+      formula: "(A*256)+B"
+      min: 0
+      max: 65535
+    - pid: "21"
+      name: "Distance with MIL On"
+      unit: "km"
+      formula: "(A*256)+B"
+      min: 0
+      max: 65535
+    - pid: "2E"
+      name: "Commanded Evaporative Purge"
+      unit: "%"
+      formula: "(A*100)/255"
+      min: 0
+      max: 100
+    - pid: "2F"
+      name: "Fuel Level"
+      unit: "%"
+      formula: "(A*100)/255"
+      min: 0
+      max: 100
+    - pid: "30"
+      name: "Warm-ups Since DTC Cleared"
+      unit: "count"
+      formula: "A"
+      min: 0
+      max: 255
+    - pid: "31"
+      name: "Distance Since DTC Cleared"
+      unit: "km"
+      formula: "(A*256)+B"
+      min: 0
+      max: 65535
+    - pid: "33"
+      name: "Barometric Pressure"
+      unit: "kPa"
+      formula: "A"
+      min: 0
+      max: 255
+    - pid: "42"
+      name: "Control Module Voltage"
+      unit: "V"
+      formula: "((A*256)+B)/1000"
+      min: 0
+      max: 16
+    - pid: "43"
+      name: "Absolute Load Value"
+      unit: "%"
+      formula: "((A*256)+B)*100/255"
+      min: 0
+      max: 25700
+    - pid: "44"
+      name: "Commanded Equivalence Ratio"
+      unit: "ratio"
+      formula: "((A*256)+B)/32768"
+      min: 0
+      max: 2
+    - pid: "45"
+      name: "Relative Throttle Position"
+      unit: "%"
+      formula: "(A*100)/255"
+      min: 0
+      max: 100
+    - pid: "46"
+      name: "Ambient Air Temperature"
+      unit: "°C"
+      formula: "A-40"
+      min: -40
+      max: 215
+    - pid: "49"
+      name: "Accelerator Pedal Position D"
+      unit: "%"
+      formula: "(A*100)/255"
+      min: 0
+      max: 100
+
+  extended: []  # Chevrolet Lacetti does not support extended PIDs (Mode 22)
+
+logging:
+  default_frequency_hz: 5
+  max_frequency_hz: 10

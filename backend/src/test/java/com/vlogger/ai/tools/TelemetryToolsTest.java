@@ -91,11 +91,11 @@ class TelemetryToolsTest {
         @DisplayName("detects coolant temperature anomaly > 105°C")
         void detectsCoolantOverheating() {
             // Max values — coolant temp over threshold
-            FluxRecord coolantRecord = createMockRecord("108.5", "coolant_temp", null);
+            FluxRecord coolantRecord = createPidRecord("108.5", "05", "Coolant Temperature");
             FluxTable maxTable = createTable(List.of(coolantRecord));
 
             // Min values — normal
-            FluxRecord voltageRecord = createMockRecord("13.2", "battery_voltage", null);
+            FluxRecord voltageRecord = createPidRecord("13.2", "42", "Control Module Voltage");
             FluxTable minTable = createTable(List.of(voltageRecord));
 
             when(queryApi.query(anyString(), eq(ORG)))
@@ -113,11 +113,11 @@ class TelemetryToolsTest {
         @DisplayName("detects low battery voltage < 11.5V")
         void detectsLowVoltage() {
             // Max values — normal
-            FluxRecord rpmRecord = createMockRecord("4500.0", "engine_rpm", null);
+            FluxRecord rpmRecord = createPidRecord("4500.0", "0C", "Engine RPM");
             FluxTable maxTable = createTable(List.of(rpmRecord));
 
             // Min values — voltage below threshold
-            FluxRecord voltageRecord = createMockRecord("10.8", "battery_voltage", null);
+            FluxRecord voltageRecord = createPidRecord("10.8", "42", "Control Module Voltage");
             FluxTable minTable = createTable(List.of(voltageRecord));
 
             when(queryApi.query(anyString(), eq(ORG)))
@@ -135,11 +135,11 @@ class TelemetryToolsTest {
         @DisplayName("detects RPM over-rev > 7000")
         void detectsOverRev() {
             // Max values — RPM over threshold
-            FluxRecord rpmRecord = createMockRecord("7500.0", "engine_rpm", null);
+            FluxRecord rpmRecord = createPidRecord("7500.0", "0C", "Engine RPM");
             FluxTable maxTable = createTable(List.of(rpmRecord));
 
             // Min values — normal
-            FluxRecord voltageRecord = createMockRecord("13.8", "battery_voltage", null);
+            FluxRecord voltageRecord = createPidRecord("13.8", "42", "Control Module Voltage");
             FluxTable minTable = createTable(List.of(voltageRecord));
 
             when(queryApi.query(anyString(), eq(ORG)))
@@ -157,12 +157,12 @@ class TelemetryToolsTest {
         @DisplayName("reports no anomalies when all values normal")
         void reportsNoAnomalies() {
             // Max values — all normal
-            FluxRecord coolantRecord = createMockRecord("92.0", "coolant_temp", null);
-            FluxRecord rpmRecord = createMockRecord("5500.0", "engine_rpm", null);
+            FluxRecord coolantRecord = createPidRecord("92.0", "05", "Coolant Temperature");
+            FluxRecord rpmRecord = createPidRecord("5500.0", "0C", "Engine RPM");
             FluxTable maxTable = createTable(List.of(coolantRecord, rpmRecord));
 
             // Min values — all normal
-            FluxRecord voltageRecord = createMockRecord("13.5", "battery_voltage", null);
+            FluxRecord voltageRecord = createPidRecord("13.5", "42", "Control Module Voltage");
             FluxTable minTable = createTable(List.of(voltageRecord));
 
             when(queryApi.query(anyString(), eq(ORG)))
@@ -172,6 +172,45 @@ class TelemetryToolsTest {
             String result = telemetryTools.checkAnomalies("bmw_m140i", 24);
 
             assertThat(result).contains("✅");
+            assertThat(result).contains("No anomalies");
+        }
+
+        @Test
+        @DisplayName("detects fuel trim, O2 and intake-pressure anomalies by PID with real profile names")
+        void detectsIdleInstabilityByPid() {
+            FluxTable maxTable = createTable(List.of(
+                    createPidRecord("12.5", "07", "Long-Term Fuel Trim Bank 1"),
+                    createPidRecord("18.0", "06", "Short-Term Fuel Trim Bank 1"),
+                    createPidRecord("58.0", "0B", "Intake Manifold Pressure")));
+            FluxTable minTable = createTable(List.of(
+                    createPidRecord("0.1", "14", "O2 Sensor B1S1 Voltage"),
+                    createPidRecord("480.0", "0C", "Engine RPM")));
+
+            when(queryApi.query(anyString(), eq(ORG)))
+                    .thenReturn(List.of(maxTable))
+                    .thenReturn(List.of(minTable));
+
+            String result = telemetryTools.checkAnomalies("chevrolet_lacetti", 24);
+
+            assertThat(result).contains("Long-term fuel trim");
+            assertThat(result).contains("Short-term fuel trim");
+            assertThat(result).contains("Intake pressure");
+            assertThat(result).contains("O2 sensor B1S1");
+            assertThat(result).contains("Idle instability");
+        }
+
+        @Test
+        @DisplayName("does not match on metric_name: a snake_case name without a PID is not a threshold")
+        void ignoresMetricNameWithoutPid() {
+            FluxTable maxTable = createTable(List.of(createMockRecord("7500.0", "engine_rpm", null)));
+            FluxTable minTable = createTable(List.of(createMockRecord("13.5", "battery_voltage", null)));
+
+            when(queryApi.query(anyString(), eq(ORG)))
+                    .thenReturn(List.of(maxTable))
+                    .thenReturn(List.of(minTable));
+
+            String result = telemetryTools.checkAnomalies("bmw_m140i", 24);
+
             assertThat(result).contains("No anomalies");
         }
 
@@ -197,7 +236,7 @@ class TelemetryToolsTest {
         @Test
         @DisplayName("returns formatted readings for vehicle")
         void returnsFormattedReadings() {
-            FluxRecord record = createFullRecord("engine_rpm", "0C", 3200.0, "rpm", Instant.now());
+            FluxRecord record = createFullRecord("Engine RPM", "0C", 3200.0, "rpm", Instant.now());
             FluxTable table = createTable(List.of(record));
             when(queryApi.query(anyString(), eq(ORG))).thenReturn(List.of(table));
 
@@ -228,14 +267,14 @@ class TelemetryToolsTest {
         @Test
         @DisplayName("returns formatted statistics table")
         void returnsFormattedStats() {
-            FluxRecord record = createMockRecord("3200.0", "engine_rpm", null);
+            FluxRecord record = createPidRecord("3200.0", "0C", "Engine RPM");
             FluxTable table = createTable(List.of(record));
             when(queryApi.query(anyString(), eq(ORG))).thenReturn(List.of(table));
 
             String result = telemetryTools.getStatistics("bmw_m140i", 24);
 
             assertThat(result).contains("Statistics for bmw_m140i");
-            assertThat(result).contains("engine_rpm");
+            assertThat(result).contains("Engine RPM");
         }
 
         @Test
@@ -298,6 +337,17 @@ class TelemetryToolsTest {
     // =========================================================================
 
     /**
+     * Creates a record as the uploader stores it: hex {@code pid} tag plus the profile's display
+     * name in {@code metric_name} (FR-PROD-014).
+     */
+    private FluxRecord createPidRecord(String value, String pid, String metricName) {
+        FluxRecord record = createMockRecord(value, metricName, null);
+        record.getValues().put("pid", pid);
+        record.getValues().put("_measurement", "prometheus");
+        return record;
+    }
+
+    /**
      * Creates a mock FluxRecord with a value for queryValues().
      */
     private FluxRecord createMockRecord(String value, String metricName, Instant time) {
@@ -324,7 +374,7 @@ class TelemetryToolsTest {
         record.getValues().put("_value", value);
         record.getValues().put("unit", unit);
         record.getValues().put("_time", time);
-        record.getValues().put("_measurement", metricName);
+        record.getValues().put("_measurement", "prometheus");
         return record;
     }
 

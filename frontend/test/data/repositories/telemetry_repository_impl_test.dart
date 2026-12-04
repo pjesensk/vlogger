@@ -43,7 +43,7 @@ class MockBluetoothRepositoryForTelemetry implements BluetoothRepository {
 
   @override
   Future<Either<Failure, List<({String name, String address})>>>
-      discoverDevices() async {
+  discoverDevices() async {
     return const Right([]);
   }
 
@@ -75,9 +75,7 @@ class MockBluetoothRepositoryForTelemetry implements BluetoothRepository {
 // =============================================================================
 
 AppDatabase createTestDatabase() {
-  return AppDatabase.forTesting(
-    NativeDatabase.memory(),
-  );
+  return AppDatabase.forTesting(NativeDatabase.memory());
 }
 
 // =============================================================================
@@ -118,13 +116,10 @@ void main() {
       final result = await repository.queryPid(pid);
 
       expect(result.isRight(), isTrue);
-      result.fold(
-        (_) => fail('Expected Right'),
-        (reading) {
-          expect(reading.pid.pid, '0C');
-          expect(reading.value, closeTo(1726, 1));
-        },
-      );
+      result.fold((_) => fail('Expected Right'), (reading) {
+        expect(reading.pid.pid, '0C');
+        expect(reading.value, closeTo(1726, 1));
+      });
     });
 
     test('queryPid returns failure when BT returns NO DATA', () async {
@@ -243,57 +238,54 @@ void main() {
       );
 
       expect(result.isRight(), isTrue);
-      result.fold(
-        (_) => fail('Expected Right'),
-        (session) {
-          expect(session.vehicleName, 'BMW M140i');
-          expect(session.frequencyHz, 5);
-          expect(session.id, greaterThan(0));
-        },
-      );
+      result.fold((_) => fail('Expected Right'), (session) {
+        expect(session.vehicleName, 'BMW M140i');
+        expect(session.frequencyHz, 5);
+        expect(session.id, greaterThan(0));
+      });
 
       // Clean up polling
       repository.stopPolling();
     });
 
-    test('stopSession updates session with end time and reading count', () async {
-      mockBtRepo.pidResponses['010C'] = '410C1AF8';
+    test(
+      'stopSession updates session with end time and reading count',
+      () async {
+        mockBtRepo.pidResponses['010C'] = '410C1AF8';
 
-      final profile = VehicleProfile(
-        name: 'Test Car',
-        standardPids: [
-          PidDefinition(
-            pid: '0C',
-            name: 'Engine RPM',
-            unit: 'rpm',
-            formula: '(A*256+B)/4',
-          ),
-        ],
-        extendedPids: [],
-      );
+        final profile = VehicleProfile(
+          name: 'Test Car',
+          standardPids: [
+            PidDefinition(
+              pid: '0C',
+              name: 'Engine RPM',
+              unit: 'rpm',
+              formula: '(A*256+B)/4',
+            ),
+          ],
+          extendedPids: [],
+        );
 
-      final startResult = await repository.startSession(
-        profile: profile,
-        frequencyHz: 1,
-        pidsToLog: profile.standardPids,
-      );
+        final startResult = await repository.startSession(
+          profile: profile,
+          frequencyHz: 1,
+          pidsToLog: profile.standardPids,
+        );
 
-      final session = startResult.getOrElse((_) => throw Exception('Failed'));
+        final session = startResult.getOrElse((_) => throw Exception('Failed'));
 
-      // Wait a moment then stop
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+        // Wait a moment then stop
+        await Future<void>.delayed(const Duration(milliseconds: 100));
 
-      final stopResult = await repository.stopSession(session.id!);
+        final stopResult = await repository.stopSession(session.id!);
 
-      expect(stopResult.isRight(), isTrue);
-      stopResult.fold(
-        (_) => fail('Expected Right'),
-        (stoppedSession) {
+        expect(stopResult.isRight(), isTrue);
+        stopResult.fold((_) => fail('Expected Right'), (stoppedSession) {
           expect(stoppedSession.endTime, isNotNull);
           expect(stoppedSession.status, SessionStatus.stopped);
-        },
-      );
-    });
+        });
+      },
+    );
 
     test('getAllSessions returns all sessions', () async {
       // Create two sessions manually
@@ -500,10 +492,7 @@ void main() {
       );
       await testDb.insertReadingsBatch(companions);
 
-      final result = await repository.getSessionReadings(
-        sessionId,
-        limit: 5,
-      );
+      final result = await repository.getSessionReadings(sessionId, limit: 5);
 
       expect(result.isRight(), isTrue);
       final readings = result.getOrElse((_) => []);
@@ -624,7 +613,9 @@ void main() {
     });
 
     test('discoverSupportedPids returns failure on BT error', () async {
-      mockBtRepo.nextFailure = const Failure.bluetooth(message: 'Not connected');
+      mockBtRepo.nextFailure = const Failure.bluetooth(
+        message: 'Not connected',
+      );
 
       final result = await repository.discoverSupportedPids();
 

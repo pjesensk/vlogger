@@ -90,10 +90,10 @@ class Elm327Commands {
   /// Default initialization sequence for new connections.
   /// Execute these in order after establishing Bluetooth SPP connection.
   static const List<String> initSequence = [
-    reset,        // 1. Reset adapter
-    echoOff,      // 2. Disable echo
+    reset, // 1. Reset adapter
+    echoOff, // 2. Disable echo
     linefeedsOff, // 3. Disable linefeeds
-    spacesOff,    // 4. Disable spaces in responses
+    spacesOff, // 4. Disable spaces in responses
     protocolAuto, // 5. Auto-detect vehicle protocol
   ];
 }

@@ -276,14 +276,14 @@ public class TelemetryTools {
             @ToolParam(description = "How many hours back to check (e.g., 1, 24, 168)") int hoursAgo) {
         log.info("[AI Tool] checkAnomalies called for vehicle: {}, hours: {}", vehicleId, hoursAgo);
 
-        Map<String, String> maxs = queryAsMap(String.format("""
+        Map<String, String> maxs = queryByPid(String.format("""
                 from(bucket: "%s")
                   |> range(start: -%dh)
                   |> filter(fn: (r) => r["vehicle_id"] == "%s")
                   |> max()
                 """, bucket, hoursAgo, vehicleId));
 
-        Map<String, String> mins = queryAsMap(String.format("""
+        Map<String, String> mins = queryByPid(String.format("""
                 from(bucket: "%s")
                   |> range(start: -%dh)
                   |> filter(fn: (r) => r["vehicle_id"] == "%s")
@@ -361,6 +361,26 @@ public class TelemetryTools {
                 ));
     }
 
+    /**
+     * Like {@link #queryAsMap} but keyed by the hex {@code pid} tag, the stable signal identifier
+     * (FR-PROD-014). {@code metric_name} is the vehicle profile's display name and differs per
+     * profile, so it is only a fallback for records that carry no {@code pid}.
+     */
+    private Map<String, String> queryByPid(String flux) {
+        QueryApi queryApi = influxDBClient.getQueryApi();
+        List<FluxTable> tables = queryApi.query(flux, org);
+
+        return tables.stream()
+                .flatMap(table -> table.getRecords().stream())
+                .collect(Collectors.toMap(
+                        record -> Objects.toString(record.getValueByKey("pid"),
+                                Objects.toString(record.getValueByKey("metric_name"),
+                                        Objects.toString(record.getMeasurement(), "unknown"))),
+                        record -> Objects.toString(record.getValue(), "N/A"),
+                        (a, b) -> b
+                ));
+    }
+
     private List<String> queryValues(String flux) {
         QueryApi queryApi = influxDBClient.getQueryApi();
         List<FluxTable> tables = queryApi.query(flux, org);
@@ -372,23 +392,32 @@ public class TelemetryTools {
                 .toList();
     }
 
+    /** Hex Mode 01 PIDs the anomaly thresholds are defined on (FR-PROD-014). */
+    static final String PID_COOLANT_TEMP = "05";
+    static final String PID_FUEL_TRIM_SHORT_B1 = "06";
+    static final String PID_FUEL_TRIM_LONG_B1 = "07";
+    static final String PID_INTAKE_PRESSURE = "0B";
+    static final String PID_ENGINE_RPM = "0C";
+    static final String PID_O2_B1S1_VOLTAGE = "14";
+    static final String PID_MODULE_VOLTAGE = "42";
+
     private void evaluateAnomalyThresholds(Map<String, String> maxs, Map<String, String> mins,
                                             List<String> anomalies) {
-        checkThreshold(maxs, "coolant_temp", 105.0, ">",
+        checkThreshold(maxs, PID_COOLANT_TEMP, 105.0, ">",
                 "Coolant temperature peaked at %.1f°C (safe limit: ~100°C)", anomalies);
-        checkThreshold(mins, "battery_voltage", 11.5, "<",
+        checkThreshold(mins, PID_MODULE_VOLTAGE, 11.5, "<",
                 "Battery voltage dropped to %.1fV (threshold: 11.5V)", anomalies);
-        checkThreshold(maxs, "engine_rpm", 7000.0, ">",
+        checkThreshold(maxs, PID_ENGINE_RPM, 7000.0, ">",
                 "Engine RPM peaked at %.0f (possible over-rev)", anomalies);
-        checkThreshold(mins, "engine_rpm", 600.0, "<",
+        checkThreshold(mins, PID_ENGINE_RPM, 600.0, "<",
                 "Idle instability: RPM dropped to %.0f (below safe idle threshold of 600)", anomalies);
-        checkThreshold(maxs, "ltft_b1", 10.0, ">",
+        checkThreshold(maxs, PID_FUEL_TRIM_LONG_B1, 10.0, ">",
                 "Long-term fuel trim elevated at %.1f%% (threshold: ±10%%) — chronic lean/rich", anomalies);
-        checkThreshold(maxs, "stft_b1", 15.0, ">",
+        checkThreshold(maxs, PID_FUEL_TRIM_SHORT_B1, 15.0, ">",
                 "Short-term fuel trim spiked to %.1f%% (threshold: ±15%%) — ECU compensating", anomalies);
-        checkThreshold(mins, "o2_b1s1_voltage", 0.2, "<",
+        checkThreshold(mins, PID_O2_B1S1_VOLTAGE, 0.2, "<",
                 "O2 sensor B1S1 voltage dropped to %.2fV (stuck lean — air leak or MAF issue)", anomalies);
-        checkThreshold(maxs, "intake_pressure", 50.0, ">",
+        checkThreshold(maxs, PID_INTAKE_PRESSURE, 50.0, ">",
                 "Intake pressure peaked at %.0f kPa at idle (vacuum leak — normal: 25-35 kPa)", anomalies);
     }
 

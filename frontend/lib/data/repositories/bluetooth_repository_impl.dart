@@ -59,7 +59,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
   @override
   Future<Either<Failure, List<({String name, String address})>>>
-      discoverDevices() async {
+  discoverDevices() async {
     try {
       _setState(BtConnectionState.scanning);
 
@@ -136,9 +136,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   @override
   Future<Either<Failure, String>> sendCommand(String command) async {
     if (!_datasource.isConnected) {
-      return const Left(
-        Failure.bluetooth(message: 'Not connected to device'),
-      );
+      return const Left(Failure.bluetooth(message: 'Not connected to device'));
     }
 
     // Acquire the command lock — only one command at a time.
@@ -151,9 +149,11 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     try {
       // Retry logic: OBD commands can timeout on first attempt while the
       // ELM327 adapter auto-detects the vehicle's communication protocol.
-      for (int attempt = 1;
-          attempt <= AppConfig.obdCommandMaxRetries;
-          attempt++) {
+      for (
+        int attempt = 1;
+        attempt <= AppConfig.obdCommandMaxRetries;
+        attempt++
+      ) {
         try {
           final response = await _sendAndWaitForResponse(command);
           return Right(response);
@@ -205,37 +205,45 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
         // First command (ATZ) should return version string
         if (command == Elm327Commands.reset) {
           if (!Elm327Parser.isVersionResponse(response)) {
-            return Left(Failure.obd(
-              message:
-                  'ELM327 reset failed: expected version string, got "$response"',
-              rawResponse: response,
-            ));
+            return Left(
+              Failure.obd(
+                message:
+                    'ELM327 reset failed: expected version string, got "$response"',
+                rawResponse: response,
+              ),
+            );
           }
         } else {
           // All other init commands should return "OK"
           if (!Elm327Parser.isOk(response)) {
             // Check for known error conditions
             if (Elm327Parser.isError(response)) {
-              return Left(Failure.obd(
-                message: 'ELM327 init command "$command" returned error',
-                rawResponse: response,
-              ));
+              return Left(
+                Failure.obd(
+                  message: 'ELM327 init command "$command" returned error',
+                  rawResponse: response,
+                ),
+              );
             }
             // Some clones return extra characters; be lenient if response contains OK
             if (!response.toUpperCase().contains('OK')) {
-              return Left(Failure.obd(
-                message:
-                    'ELM327 init command "$command" unexpected response: "$response"',
-                rawResponse: response,
-              ));
+              return Left(
+                Failure.obd(
+                  message:
+                      'ELM327 init command "$command" unexpected response: "$response"',
+                  rawResponse: response,
+                ),
+              );
             }
           }
         }
       } on TimeoutException {
-        return Left(Failure.obd(
-          message: 'ELM327 init timeout on command "$command"',
-          rawResponse: null,
-        ));
+        return Left(
+          Failure.obd(
+            message: 'ELM327 init timeout on command "$command"',
+            rawResponse: null,
+          ),
+        );
       }
     }
 

@@ -59,8 +59,5 @@ class LoggingConfig {
   /// Maximum allowed polling frequency in Hz.
   final int maxFrequencyHz;
 
-  const LoggingConfig({
-    this.defaultFrequencyHz = 5,
-    this.maxFrequencyHz = 10,
-  });
+  const LoggingConfig({this.defaultFrequencyHz = 5, this.maxFrequencyHz = 10});
 }

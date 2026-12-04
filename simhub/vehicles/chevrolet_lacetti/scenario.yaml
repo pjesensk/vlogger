@@ -1,0 +1,130 @@
+# SYNTHETIC trip for the Chevrolet Lacetti profile
+# (frontend/assets/vehicle_profiles/chevrolet_lacetti.yaml). Not OEM data.
+# Values reproduce the former Flutter-embedded simulator; PIDs the old simulator did not answer
+# are given plausible constants so every profile PID can be exercised.
+# Story: an idle-hunting car (chronic lean: high fuel trims, low MAF, biased-low O2).
+# cold start -> warm idle -> rough idle (RPM hunting) -> stall risk (RPM ~500) -> recovery.
+schema: 1
+profile: chevrolet_lacetti
+synthetic: true
+description: Chevrolet Lacetti idle hunting and stall risk from a chronic lean condition
+seed: 42
+sample_period_ms: 100
+loop: true
+
+adapter:
+  battery_voltage: 14.0
+
+stored_dtcs: [P0505, P0171]   # idle air control system, system too lean (bank 1)
+pending_dtcs: [P0107]         # MAP sensor circuit low input
+
+defaults:
+  "0D": 0
+  "0E": {value: 10, noise: 5}
+  "15": {value: 0.6, noise: 0.1, suffix: "FF"}
+  "1C": 6
+  "21": 123
+  "2E": {value: 5, noise: 1}
+  "2F": {value: 55, noise: 2}
+  "30": 12
+  "31": 1450
+  "33": 101
+  "44": {value: 1.0, noise: 0.02}
+  "46": {value: 22, noise: 3}
+
+phases:
+  - name: cold_start
+    duration_s: 30
+    signals:
+      "03": 1                             # open loop
+      "0C": {value: 1100, noise: 30}      # cold fast idle
+      "05": {value: 20, noise: 2}
+      "11": {value: 2, noise: 1}
+      "45": {value: 2, noise: 1}
+      "49": {value: 2, noise: 1}
+      "0B": {value: 35, noise: 2}
+      "0F": {value: 18, noise: 2}
+      "10": {value: 3.5, noise: 0.3}
+      "04": {value: 22, noise: 3}
+      "43": {value: 22, noise: 3}
+      "06": {value: 5, noise: 3}
+      "07": {value: 12, noise: 1}
+      "14": {value: 0.3, noise: 0.1, suffix: "FF"}
+      "42": {value: 14.0, noise: 0.1}
+      "1F": {value: 0, end: 30}
+  - name: warm_idle
+    duration_s: 30
+    signals:
+      "03": 2                             # closed loop
+      "0C": {value: 850, noise: 20}
+      "05": {value: 72, noise: 3}
+      "11": 0
+      "45": 0
+      "49": 0
+      "0B": {value: 32, noise: 2}
+      "0F": {value: 25, noise: 2}
+      "10": {value: 2.8, noise: 0.2}
+      "04": {value: 15, noise: 2}
+      "43": {value: 15, noise: 2}
+      "06": {value: 2, noise: 2}
+      "07": {value: 12, noise: 1}
+      "14": {value: 0.45, noise: 0.35, suffix: "FF"}
+      "42": {value: 14.1, noise: 0.1}
+      "1F": {value: 30, end: 60}
+  - name: rough_idle
+    duration_s: 30
+    signals:
+      "03": 2
+      "0C": {value: 750, noise: 150}      # RPM hunting
+      "05": {value: 88, noise: 2}
+      "11": {value: 2, noise: 1}
+      "45": {value: 2, noise: 1}
+      "49": 0
+      "0B": {value: 42, noise: 8}         # fluctuating vacuum: possible air leak
+      "0F": {value: 32, noise: 3}
+      "10": {value: 2.2, noise: 0.8}
+      "04": {value: 12, noise: 8}
+      "43": {value: 12, noise: 8}
+      "06": {value: 8, noise: 6}          # ECU compensating for lean
+      "07": {value: 14, noise: 2}
+      "14": {value: 0.25, noise: 0.15, suffix: "FF"}   # biased low: lean
+      "42": {value: 13.9, noise: 0.2}
+      "1F": {value: 60, end: 90}
+  - name: stall_risk
+    duration_s: 30
+    signals:
+      "03": 2
+      "0C": {value: 500, noise: 100}      # RPM drops dangerously
+      "05": {value: 90, noise: 2}
+      "11": 0
+      "45": 0
+      "49": 0
+      "0B": {value: 55, noise: 10}
+      "0F": {value: 38, noise: 3}
+      "10": {value: 1.5, noise: 0.5}
+      "04": {value: 8, noise: 5}
+      "43": {value: 8, noise: 5}
+      "06": {value: 15, noise: 8}         # max correction, still lean
+      "07": {value: 16, noise: 2}
+      "14": {value: 0.15, noise: 0.08, suffix: "FF"}   # stuck low: severe lean
+      "42": {value: 13.6, noise: 0.3}
+      "1F": {value: 90, end: 120}
+  - name: recovery
+    duration_s: 30
+    signals:
+      "03": 2
+      "0C": {value: 820, noise: 30}
+      "05": {value: 89, noise: 2}
+      "11": {value: 5, noise: 2}          # driver blips the throttle
+      "45": {value: 5, noise: 2}
+      "49": {value: 5, noise: 2}
+      "0B": {value: 34, noise: 3}
+      "0F": {value: 35, noise: 2}
+      "10": {value: 2.9, noise: 0.3}
+      "04": {value: 16, noise: 3}
+      "43": {value: 16, noise: 3}
+      "06": {value: 4, noise: 3}
+      "07": {value: 13, noise: 1}
+      "14": {value: 0.4, noise: 0.3, suffix: "FF"}
+      "42": {value: 14.0, noise: 0.1}
+      "1F": {value: 120, end: 150}

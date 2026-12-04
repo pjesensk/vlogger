@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
+import '../../core/utils/elm_response_framer.dart';
 import 'bluetooth_datasource.dart';
 
 /// Concrete implementation of [BluetoothDatasource] using flutter_blue_plus (BLE).
@@ -24,11 +25,9 @@ class BluetoothBleDatasourceImpl implements BluetoothDatasource {
   final StreamController<String> _incomingController =
       StreamController<String>.broadcast();
 
-  /// Buffer for accumulating incoming bytes until a complete response is received.
-  final StringBuffer _responseBuffer = StringBuffer();
-
-  /// The ELM327 prompt character that signals end of response.
-  static const String _promptChar = '>';
+  /// Accumulates incoming bytes until a complete response is received and
+  /// cleans it up; shared with the TCP datasource.
+  final ElmResponseFramer _framer = ElmResponseFramer();
 
   /// Subscription to the RX characteristic notifications.
   StreamSubscription<List<int>>? _notificationSubscription;
@@ -46,14 +45,18 @@ class BluetoothBleDatasourceImpl implements BluetoothDatasource {
 
   /// Known TX characteristic UUIDs (write commands here).
   static final List<Guid> _knownTxUuids = [
-    Guid('00002af1-0000-1000-8000-00805f9b34fb'), // Standard BLE OBD TX (0x2AF1)
+    Guid(
+      '00002af1-0000-1000-8000-00805f9b34fb',
+    ), // Standard BLE OBD TX (0x2AF1)
     Guid('0000fff1-0000-1000-8000-00805f9b34fb'),
     Guid('bef8d6c9-9c21-4c9e-b632-bd58c1009f9f'),
   ];
 
   /// Known RX characteristic UUIDs (receive responses via notify).
   static final List<Guid> _knownRxUuids = [
-    Guid('00002af0-0000-1000-8000-00805f9b34fb'), // Standard BLE OBD RX (0x2AF0)
+    Guid(
+      '00002af0-0000-1000-8000-00805f9b34fb',
+    ), // Standard BLE OBD RX (0x2AF0)
     Guid('0000fff2-0000-1000-8000-00805f9b34fb'),
     Guid('bef8d6c9-9c21-4c9e-b632-bd58c1009f9f'),
   ];
@@ -81,18 +84,22 @@ class BluetoothBleDatasourceImpl implements BluetoothDatasource {
         final advName = result.advertisementData.advName;
         final name = platformName.isNotEmpty ? platformName : advName;
         final addr = result.device.remoteId.str;
-        print('[BLE-DEBUG] Scan result: "$name" addr=$addr rssi=${result.rssi}');
+        print(
+          '[BLE-DEBUG] Scan result: "$name" addr=$addr rssi=${result.rssi}',
+        );
         if (name.isNotEmpty && !seenAddresses.contains(addr)) {
           seenAddresses.add(addr);
-          controller.add(BluetoothDeviceInfo(
-            name: name, address: addr, isBonded: false,
-          ));
+          controller.add(
+            BluetoothDeviceInfo(name: name, address: addr, isBonded: false),
+          );
         }
       }
     });
 
     // Listen to isScanning BEFORE starting so we catch the stop event.
-    final isScanningSubscription = FlutterBluePlus.isScanning.listen((scanning) {
+    final isScanningSubscription = FlutterBluePlus.isScanning.listen((
+      scanning,
+    ) {
       print('[BLE-DEBUG] isScanning: $scanning');
       if (!scanning && !controller.isClosed) {
         print('[BLE-DEBUG] Scan done. Found ${seenAddresses.length} devices');
@@ -122,7 +129,9 @@ class BluetoothBleDatasourceImpl implements BluetoothDatasource {
     final devices = await FlutterBluePlus.systemDevices([]);
     print('[BLE-DEBUG] Bonded devices: ${devices.length}');
     for (final device in devices) {
-      print('[BLE-DEBUG]   bonded: "${device.platformName}" [${device.remoteId.str}]');
+      print(
+        '[BLE-DEBUG]   bonded: "${device.platformName}" [${device.remoteId.str}]',
+      );
       yield BluetoothDeviceInfo(
         name: device.platformName.isNotEmpty ? device.platformName : 'Unknown',
         address: device.remoteId.str,
@@ -149,8 +158,7 @@ class BluetoothBleDatasourceImpl implements BluetoothDatasource {
       _connectedDevice = device;
 
       // Listen for connection state changes (for disconnect detection)
-      _connectionStateSubscription =
-          device.connectionState.listen((state) {
+      _connectionStateSubscription = device.connectionState.listen((state) {
         if (state == BluetoothConnectionState.disconnected) {
           _onDisconnected();
         }
@@ -175,8 +183,9 @@ class BluetoothBleDatasourceImpl implements BluetoothDatasource {
       }
 
       await _rxCharacteristic!.setNotifyValue(true);
-      _notificationSubscription =
-          _rxCharacteristic!.onValueReceived.listen(_onDataReceived);
+      _notificationSubscription = _rxCharacteristic!.onValueReceived.listen(
+        _onDataReceived,
+      );
     } catch (e) {
       await _cleanup();
       rethrow;
@@ -201,7 +210,7 @@ class BluetoothBleDatasourceImpl implements BluetoothDatasource {
     // Clear the response buffer before sending a new command.
     // This prevents stale data from previous timed-out or interrupted
     // commands from being prepended to the new response.
-    _responseBuffer.clear();
+    _framer.clear();
 
     // ELM327 expects commands terminated with carriage return
     final command = '$data\r';
@@ -323,99 +332,20 @@ class BluetoothBleDatasourceImpl implements BluetoothDatasource {
 
   /// Handles incoming raw bytes from the BLE RX characteristic notifications.
   /// Accumulates data until the ELM327 prompt '>' is received,
-  /// then emits the complete response.
+  /// then emits each complete, cleaned response.
   void _onDataReceived(List<int> data) {
     final decoded = utf8.decode(data, allowMalformed: true);
-    _responseBuffer.write(decoded);
-
-    // Check if we have a complete response (ends with '>')
-    final current = _responseBuffer.toString();
-    if (current.contains(_promptChar)) {
-      // Extract response (everything before the prompt)
-      final rawResponse = current.split(_promptChar).first.trim();
-      _responseBuffer.clear();
-
-      // If there's data after the prompt, keep it in the buffer
-      final afterPrompt = current.split(_promptChar).skip(1).join(_promptChar);
-      if (afterPrompt.isNotEmpty) {
-        _responseBuffer.write(afterPrompt);
-      }
-
-      if (rawResponse.isNotEmpty) {
-        // Strip echoed command if present (some BLE adapters echo even after ATE0).
-        // The ELM327 echo appears as the first line, followed by \r or \r\n and data.
-        final response = _stripEcho(rawResponse);
-        // Debug logging to understand raw OBD responses
-        // ignore: avoid_print
-        print('[BLE-OBD] raw: "${rawResponse.replaceAll('\r', '\\r').replaceAll('\n', '\\n')}" → cleaned: "$response"');
-        if (response.isNotEmpty) {
-          _incomingController.add(response);
-        }
-      }
+    for (final response in _framer.add(decoded)) {
+      // ignore: avoid_print
+      print('[BLE-OBD] response: "$response"');
+      _incomingController.add(response);
     }
-  }
-
-  /// Strips echoed commands and trailing STOPPED/noise from the response.
-  ///
-  /// The Vgate iCar Pro (and other BLE ELM327 adapters) can produce responses like:
-  /// - "410C0000\rSTOPPED" — valid data + STOPPED (adapter was interrupted)
-  /// - "0105\r41 05 7A" — echoed command + valid data
-  /// - "STOPPED" — pure STOPPED (no valid data)
-  ///
-  /// Strategy: find the FIRST line that looks like valid OBD data (starts with 41, 43, 62, etc.)
-  /// or a known ELM327 status response (OK, NO DATA, etc.).
-  String _stripEcho(String response) {
-    // Split on CR/LF, filter out empty lines
-    final lines = response
-        .split(RegExp(r'[\r\n]+'))
-        .map((l) => l.trim())
-        .where((l) => l.isNotEmpty)
-        .toList();
-
-    if (lines.isEmpty) return response;
-    if (lines.length == 1) return lines.first;
-
-    // Look for the first line that contains valid OBD response data
-    for (final line in lines) {
-      final upper = line.replaceAll(' ', '').toUpperCase();
-
-      // Valid Mode 01 response (41xx...), Mode 03 (43xx...), Mode 09 (49xx...), Mode 22 (62xx...)
-      if (RegExp(r'^4[1-9A-F][0-9A-F]+$').hasMatch(upper) ||
-          RegExp(r'^6[0-9A-F][0-9A-F]+$').hasMatch(upper)) {
-        return line;
-      }
-
-      // Known status responses that ARE the actual answer
-      final upperTrimmed = upper.trim();
-      if (upperTrimmed == 'OK' ||
-          upperTrimmed == 'NODATA' ||
-          upperTrimmed == 'NO DATA' ||
-          upperTrimmed == 'UNABLETOCONNECT' ||
-          upperTrimmed.startsWith('ELM327') ||
-          upperTrimmed == '?') {
-        return line;
-      }
-    }
-
-    // If no valid OBD data found, check if there's only noise/STOPPED
-    // Return the first line that isn't an echo or STOPPED
-    for (final line in lines) {
-      final upper = line.replaceAll(' ', '').toUpperCase();
-      if (upper != 'STOPPED' && !RegExp(r'^[0-9A-F]{4,8}$').hasMatch(upper) && !upper.startsWith('AT')) {
-        return line;
-      }
-    }
-
-    // Fallback: return first line
-    return lines.first;
   }
 
   /// Called when the BLE connection is lost unexpectedly.
   void _onDisconnected() {
     _cleanup();
-    _incomingController.addError(
-      StateError('Bluetooth connection lost'),
-    );
+    _incomingController.addError(StateError('Bluetooth connection lost'));
   }
 
   /// Cleans up all BLE resources.
@@ -427,7 +357,7 @@ class BluetoothBleDatasourceImpl implements BluetoothDatasource {
     _connectedDevice = null;
     _txCharacteristic = null;
     _rxCharacteristic = null;
-    _responseBuffer.clear();
+    _framer.clear();
   }
 
   /// Dispose resources. Call when the datasource is no longer needed.

@@ -95,9 +95,7 @@ class DiagnosticsErrorBanner extends StatelessWidget {
       backgroundColor: Theme.of(context).colorScheme.errorContainer,
       content: Text(
         message,
-        style: TextStyle(
-          color: Theme.of(context).colorScheme.onErrorContainer,
-        ),
+        style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer),
       ),
       leading: Icon(
         Icons.error_outline,

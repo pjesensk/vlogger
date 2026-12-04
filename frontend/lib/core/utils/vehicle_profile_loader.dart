@@ -5,7 +5,7 @@
 /// Implements: NFR-12 (new vehicle profiles addable via configuration)
 library;
 
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show AssetManifest, rootBundle;
 import 'package:yaml/yaml.dart';
 
 import '../../domain/entities/vehicle_profile.dart';
@@ -23,8 +23,7 @@ class VehicleProfileLoader {
       return _cache[filename]!;
     }
 
-    final yamlString =
-        await rootBundle.loadString('assets/vehicle_profiles/$filename');
+    final yamlString = await rootBundle.loadString('$assetDirectory$filename');
     final doc = loadYaml(yamlString) as YamlMap;
 
     final profile = _parseProfile(doc);
@@ -32,11 +31,32 @@ class VehicleProfileLoader {
     return profile;
   }
 
+  /// Asset directory holding the vehicle profile YAML files.
+  static const String assetDirectory = 'assets/vehicle_profiles/';
+
+  /// Lists the profile filenames bundled under [assetDirectory], sorted.
+  ///
+  /// Discovery from the asset manifest means a new vehicle is added by dropping
+  /// a YAML file into the directory (NFR-12); no Dart change is needed.
+  Future<List<String>> listProfileFilenames() async {
+    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    final names =
+        manifest
+            .listAssets()
+            .where((a) => a.startsWith(assetDirectory) && a.endsWith('.yaml'))
+            .map((a) => a.substring(assetDirectory.length))
+            .where((name) => !name.contains('/'))
+            .toList()
+          ..sort();
+    return names;
+  }
+
   /// Load all vehicle profiles from the assets directory.
   ///
   /// Note: Asset manifest must list files under assets/vehicle_profiles/
   Future<List<VehicleProfile>> loadAllProfiles(
-      List<String> profileFilenames) async {
+    List<String> profileFilenames,
+  ) async {
     final profiles = <VehicleProfile>[];
     for (final filename in profileFilenames) {
       profiles.add(await loadProfile(filename));
@@ -60,8 +80,7 @@ class VehicleProfileLoader {
       standardPids: standardPids,
       extendedPids: extendedPids,
       logging: LoggingConfig(
-        defaultFrequencyHz:
-            (logging?['default_frequency_hz'] as int?) ?? 5,
+        defaultFrequencyHz: (logging?['default_frequency_hz'] as int?) ?? 5,
         maxFrequencyHz: (logging?['max_frequency_hz'] as int?) ?? 10,
       ),
     );

@@ -185,34 +185,31 @@ void main() {
       expect(repository.isConnected, isTrue);
     });
 
-    test('sends correct init sequence (ATZ, ATE0, ATL0, ATS0, ATSP0)', () async {
-      mockDatasource.responseQueue.addAll([
-        'ELM327 v2.1',
-        'OK',
-        'OK',
-        'OK',
-        'OK',
-      ]);
+    test(
+      'sends correct init sequence (ATZ, ATE0, ATL0, ATS0, ATSP0)',
+      () async {
+        mockDatasource.responseQueue.addAll([
+          'ELM327 v2.1',
+          'OK',
+          'OK',
+          'OK',
+          'OK',
+        ]);
 
-      await repository.connect('00:11:22:33:44:55');
+        await repository.connect('00:11:22:33:44:55');
 
-      expect(mockDatasource.sentCommands, [
-        'ATZ',
-        'ATE0',
-        'ATL0',
-        'ATS0',
-        'ATSP0',
-      ]);
-    });
+        expect(mockDatasource.sentCommands, [
+          'ATZ',
+          'ATE0',
+          'ATL0',
+          'ATS0',
+          'ATSP0',
+        ]);
+      },
+    );
 
     test('fails if ATZ does not return version string', () async {
-      mockDatasource.responseQueue.addAll([
-        'GARBAGE',
-        'OK',
-        'OK',
-        'OK',
-        'OK',
-      ]);
+      mockDatasource.responseQueue.addAll(['GARBAGE', 'OK', 'OK', 'OK', 'OK']);
 
       final result = await repository.connect('00:11:22:33:44:55');
 

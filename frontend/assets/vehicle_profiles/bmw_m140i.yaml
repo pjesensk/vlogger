@@ -1,0 +1,101 @@
+# Vehicle Profile: BMW M140i (F20/F21)
+# Full OBD-II + BMW Extended diagnostics (Mode 22)
+# Protocol: ISO 15765-4 CAN (11-bit, 500kbaud) — auto-detect
+
+vehicle:
+  name: "BMW M140i"
+  year: 2018
+  protocol: "auto"  # ATSP0 (will detect CAN automatically)
+
+pids:
+  standard:
+    - pid: "0C"
+      name: "Engine RPM"
+      unit: "rpm"
+      formula: "((A*256)+B)/4"
+      min: 0
+      max: 7000
+    - pid: "0D"
+      name: "Vehicle Speed"
+      unit: "km/h"
+      formula: "A"
+      min: 0
+      max: 260
+    - pid: "05"
+      name: "Coolant Temperature"
+      unit: "°C"
+      formula: "A-40"
+      min: -40
+      max: 215
+    - pid: "0B"
+      name: "Intake Manifold Pressure"
+      unit: "kPa"
+      formula: "A"
+      min: 0
+      max: 255
+    - pid: "11"
+      name: "Throttle Position"
+      unit: "%"
+      formula: "(A*100)/255"
+      min: 0
+      max: 100
+    - pid: "04"
+      name: "Calculated Engine Load"
+      unit: "%"
+      formula: "(A*100)/255"
+      min: 0
+      max: 100
+    - pid: "42"
+      name: "Control Module Voltage"
+      unit: "V"
+      formula: "((A*256)+B)/1000"
+      min: 0
+      max: 16
+    - pid: "0F"
+      name: "Intake Air Temperature"
+      unit: "°C"
+      formula: "A-40"
+      min: -40
+      max: 215
+    - pid: "0E"
+      name: "Timing Advance"
+      unit: "° before TDC"
+      formula: "(A/2)-64"
+      min: -64
+      max: 63.5
+    - pid: "10"
+      name: "MAF Air Flow Rate"
+      unit: "g/s"
+      formula: "((A*256)+B)/100"
+      min: 0
+      max: 655.35
+
+  extended:  # BMW-specific (Mode 22 — requires ATSH header setup)
+    - pid: "2C01"
+      name: "Boost Pressure Actual"
+      unit: "mbar"
+      formula: "((A*256)+B)*0.1"
+      min: 0
+      max: 3000
+    - pid: "2C02"
+      name: "Boost Pressure Target"
+      unit: "mbar"
+      formula: "((A*256)+B)*0.1"
+      min: 0
+      max: 3000
+    - pid: "2C04"
+      name: "Charge Air Temperature"
+      unit: "°C"
+      formula: "((A*256)+B)*0.1-100"
+      min: -40
+      max: 200
+    - pid: "2C05"
+      name: "Oil Temperature"
+      unit: "°C"
+      formula: "((A*256)+B)*0.1-100"
+      min: -40
+      max: 200
+
+logging:
+  default_frequency_hz: 5
+  max_frequency_hz: 10

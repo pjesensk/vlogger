@@ -6,11 +6,7 @@ import 'presentation/screens/home/home_screen.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
-  runApp(
-    const ProviderScope(
-      child: VLoggerApp(),
-    ),
-  );
+  runApp(const ProviderScope(child: VLoggerApp()));
 }
 
 class VLoggerApp extends StatelessWidget {

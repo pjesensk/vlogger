@@ -5,10 +5,14 @@ import '../../domain/entities/telemetry_reading.dart';
 
 /// Uploads telemetry data to backend InfluxDB using HTTP line protocol.
 ///
-/// Data format matches backend test data files (e.g., test_telemetry_bmw_trip.lp):
+/// This is the single telemetry record schema of the system (FR-PROD-014). A
+/// physical ELM327 adapter and a SimHub simulator produce the same records:
 /// ```
-/// prometheus,vehicle_id=bmw_m140i,pid=0C,metric_name=engine_rpm,unit=rpm gauge=2450.0 1719000000000000000
+/// prometheus,vehicle_id=bmw_m140i,pid=0C,metric_name=Engine\ RPM,unit=rpm gauge=2450.0 1719000000000000000
 /// ```
+/// `pid` is the hex Mode 01 PID, `metric_name` and `unit` are the vehicle
+/// profile's PID `name` and `unit` verbatim. Backend analytics must key on
+/// `pid`. Pinned by `influxdb_uploader_test.dart`.
 ///
 /// Implements: FR-501 (data upload to backend)
 /// Verifies: G.2f (End-to-end mobile → backend data flow)
@@ -24,10 +28,10 @@ class InfluxDbUploader {
     String? org,
     String? bucket,
     String? token,
-  })  : _baseUrl = baseUrl ?? AppConfig.influxDbUrl,
-        _org = org ?? AppConfig.influxDbOrg,
-        _bucket = bucket ?? AppConfig.influxDbBucket,
-        _token = token ?? AppConfig.influxDbToken;
+  }) : _baseUrl = baseUrl ?? AppConfig.influxDbUrl,
+       _org = org ?? AppConfig.influxDbOrg,
+       _bucket = bucket ?? AppConfig.influxDbBucket,
+       _token = token ?? AppConfig.influxDbToken;
 
   /// Upload a batch of telemetry readings for a given vehicle.
   ///

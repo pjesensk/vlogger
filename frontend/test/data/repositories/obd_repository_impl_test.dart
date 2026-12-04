@@ -14,8 +14,7 @@ class MockBluetoothRepository implements BluetoothRepository {
   String? _nextResponse;
   Failure? _nextFailure;
 
-  MockBluetoothRepository({bool connected = true})
-      : _isConnected = connected;
+  MockBluetoothRepository({bool connected = true}) : _isConnected = connected;
 
   /// Set the next response that sendCommand will return.
   void setNextResponse(String response) {
@@ -42,7 +41,7 @@ class MockBluetoothRepository implements BluetoothRepository {
 
   @override
   Future<Either<Failure, List<({String name, String address})>>>
-      discoverDevices() async {
+  discoverDevices() async {
     return const Right([]);
   }
 
@@ -77,7 +76,7 @@ void main() {
   group('readStoredDtcs', () {
     test('returns DTCs when ECU has stored codes', () async {
       // P0133 + P0420
-      mockBtRepo.setNextResponse('430133042000');
+      mockBtRepo.setNextResponse('430201330420');
 
       final result = await obdRepo.readStoredDtcs();
 
@@ -132,7 +131,7 @@ void main() {
 
   group('readPendingDtcs', () {
     test('returns pending DTCs from Mode 07 response', () async {
-      mockBtRepo.setNextResponse('470171000000');
+      mockBtRepo.setNextResponse('47010171');
 
       final result = await obdRepo.readPendingDtcs();
 
@@ -196,9 +195,7 @@ void main() {
     });
 
     test('fails on communication error', () async {
-      mockBtRepo.setNextFailure(
-        const Failure.bluetooth(message: 'Timeout'),
-      );
+      mockBtRepo.setNextFailure(const Failure.bluetooth(message: 'Timeout'));
 
       final result = await obdRepo.clearDtcs();
 
@@ -217,7 +214,7 @@ void main() {
   group('full DTC read/clear workflow', () {
     test('read then clear then read shows no DTCs', () async {
       // Step 1: Read stored DTCs — find P0133
-      mockBtRepo.setNextResponse('430133000000');
+      mockBtRepo.setNextResponse('43010133');
       final readResult1 = await obdRepo.readStoredDtcs();
       expect(readResult1.isRight(), isTrue);
       expect(readResult1.getOrElse((_) => []).length, 1);

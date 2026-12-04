@@ -79,18 +79,18 @@ class AppDatabase extends _$AppDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (Migrator m) async {
-          await m.createAll();
-          // Create index for fast telemetry queries by session and time
-          await customStatement(
-            'CREATE INDEX idx_readings_session_time ON telemetry_readings(session_id, timestamp)',
-          );
-          // Create index for fast PID filtering
-          await customStatement(
-            'CREATE INDEX idx_readings_pid ON telemetry_readings(session_id, pid_code)',
-          );
-        },
+    onCreate: (Migrator m) async {
+      await m.createAll();
+      // Create index for fast telemetry queries by session and time
+      await customStatement(
+        'CREATE INDEX idx_readings_session_time ON telemetry_readings(session_id, timestamp)',
       );
+      // Create index for fast PID filtering
+      await customStatement(
+        'CREATE INDEX idx_readings_pid ON telemetry_readings(session_id, pid_code)',
+      );
+    },
+  );
 
   // ==========================================================================
   // Session Operations
@@ -103,29 +103,28 @@ class AppDatabase extends _$AppDatabase {
 
   /// Update a session (e.g., set end time, update status/reading count).
   Future<bool> updateSession(SessionsCompanion session) async {
-    return (update(sessions)
-          ..where((s) => s.id.equals(session.id.value)))
+    return (update(sessions)..where((s) => s.id.equals(session.id.value)))
         .write(session)
         .then((rows) => rows > 0);
   }
 
   /// Get all sessions, most recent first.
   Future<List<Session>> getAllSessions() {
-    return (select(sessions)..orderBy([(s) => OrderingTerm.desc(s.startTime)]))
-        .get();
+    return (select(
+      sessions,
+    )..orderBy([(s) => OrderingTerm.desc(s.startTime)])).get();
   }
 
   /// Get a session by ID.
   Future<Session?> getSession(int id) {
-    return (select(sessions)..where((s) => s.id.equals(id)))
-        .getSingleOrNull();
+    return (select(sessions)..where((s) => s.id.equals(id))).getSingleOrNull();
   }
 
   /// Delete a session and all its readings.
   Future<void> deleteSession(int sessionId) async {
-    await (delete(telemetryReadings)
-          ..where((r) => r.sessionId.equals(sessionId)))
-        .go();
+    await (delete(
+      telemetryReadings,
+    )..where((r) => r.sessionId.equals(sessionId))).go();
     await (delete(sessions)..where((s) => s.id.equals(sessionId))).go();
   }
 
@@ -135,7 +134,8 @@ class AppDatabase extends _$AppDatabase {
 
   /// Insert a batch of telemetry readings (optimized for high-frequency logging).
   Future<void> insertReadingsBatch(
-      List<TelemetryReadingsCompanion> readings) async {
+    List<TelemetryReadingsCompanion> readings,
+  ) async {
     await batch((b) {
       b.insertAll(telemetryReadings, readings);
     });
@@ -220,9 +220,9 @@ class AppDatabase extends _$AppDatabase {
   /// Delete sessions older than the given date (for storage management).
   Future<int> deleteSessionsOlderThan(DateTime cutoff) async {
     // First get session IDs to delete
-    final oldSessions = await (select(sessions)
-          ..where((s) => s.startTime.isSmallerThanValue(cutoff)))
-        .get();
+    final oldSessions = await (select(
+      sessions,
+    )..where((s) => s.startTime.isSmallerThanValue(cutoff))).get();
 
     int deleted = 0;
     for (final session in oldSessions) {

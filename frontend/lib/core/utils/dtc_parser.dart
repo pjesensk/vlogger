@@ -6,15 +6,16 @@ import 'elm327_parser.dart';
 ///
 /// Handles Mode 03 (stored DTCs) and Mode 07 (pending DTCs) responses.
 ///
-/// OBD-II DTC response format (with spaces off via ATS0):
+/// OBD-II DTC response format on ISO 15765-4 CAN (spaces off via ATS0):
 /// - Mode 03 response prefix: "43"
 /// - Mode 07 response prefix: "47"
+/// - Next byte: number of DTCs reported by that ECU
 /// - Each DTC is encoded in 2 bytes (4 hex chars)
 /// - The first 2 bits of byte 1 encode the category (P/B/C/U)
 /// - Remaining 14 bits encode the fault number
 ///
 /// Example:
-///   Response: "430133000000" (Mode 03, 1 DTC)
+///   Response: "43010133" (Mode 03, count 1, 1 DTC)
 ///   Byte pair: 0x01 0x33
 ///   First 2 bits of 0x01 = 00 → P (Powertrain)
 ///   Remaining: 0133 → P0133
@@ -39,7 +40,11 @@ class DtcParser {
   /// Returns list of [Dtc] objects with status [DtcStatus.stored].
   /// Returns empty list if response is "NO DATA" or contains no valid DTCs.
   static List<Dtc> parseStoredDtcs(String response) {
-    return _parseDtcResponse(response, _storedDtcResponsePrefix, DtcStatus.stored);
+    return _parseDtcResponse(
+      response,
+      _storedDtcResponsePrefix,
+      DtcStatus.stored,
+    );
   }
 
   /// Parses a Mode 07 response into a list of pending DTCs.
@@ -49,7 +54,11 @@ class DtcParser {
   /// Returns list of [Dtc] objects with status [DtcStatus.pending].
   /// Returns empty list if response is "NO DATA" or contains no valid DTCs.
   static List<Dtc> parsePendingDtcs(String response) {
-    return _parseDtcResponse(response, _pendingDtcResponsePrefix, DtcStatus.pending);
+    return _parseDtcResponse(
+      response,
+      _pendingDtcResponsePrefix,
+      DtcStatus.pending,
+    );
   }
 
   /// Validates that a Mode 04 clear response is successful.
@@ -89,20 +98,32 @@ class DtcParser {
         continue;
       }
 
-      // Strip the prefix (2 chars) to get the DTC data bytes
-      final dtcData = cleaned.substring(expectedPrefix.length);
-
-      // Each DTC is 4 hex characters (2 bytes)
-      // Parse pairs of bytes
-      for (int i = 0; i + 3 < dtcData.length; i += 4) {
-        final dtcHex = dtcData.substring(i, i + 4);
-        final dtc = _decodeDtcBytes(dtcHex, status);
-        if (dtc != null) {
-          dtcs.add(dtc);
-        }
-      }
+      dtcs.addAll(
+        _parseDtcLine(cleaned.substring(expectedPrefix.length), status),
+      );
     }
 
+    return dtcs;
+  }
+
+  /// Parses one ECU response line after its mode prefix: `NN` + `NN` pairs.
+  ///
+  /// On ISO 15765-4 (CAN) the first data byte is the number of DTCs. It is
+  /// not part of a DTC; reading it as one would shift every following pair.
+  /// At most `NN` pairs are decoded, so trailing padding is ignored.
+  static List<Dtc> _parseDtcLine(String data, DtcStatus status) {
+    if (data.length < 2) return const [];
+    final count = int.tryParse(data.substring(0, 2), radix: 16);
+    if (count == null) return const [];
+
+    final dtcs = <Dtc>[];
+    final pairs = data.substring(2);
+    for (int i = 0; dtcs.length < count && i + 3 < pairs.length; i += 4) {
+      final dtc = _decodeDtcBytes(pairs.substring(i, i + 4), status);
+      if (dtc != null) {
+        dtcs.add(dtc);
+      }
+    }
     return dtcs;
   }
 

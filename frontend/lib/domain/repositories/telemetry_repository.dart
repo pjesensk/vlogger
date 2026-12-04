@@ -24,7 +24,8 @@ abstract class TelemetryRepository {
 
   /// Query all standard PIDs for the given vehicle profile.
   Future<Either<Failure, List<PidReading>>> queryAllPids(
-      VehicleProfile profile);
+    VehicleProfile profile,
+  );
 
   /// Discover which PIDs are supported by the connected vehicle.
   /// Returns a set of hex PID codes (e.g. {"0C", "0D", "05"}).
@@ -52,8 +53,7 @@ abstract class TelemetryRepository {
   // ==========================================================================
 
   /// Store a batch of telemetry readings to local database.
-  Future<Either<Failure, void>> storeReadings(
-      List<TelemetryReading> readings);
+  Future<Either<Failure, void>> storeReadings(List<TelemetryReading> readings);
 
   /// Flush any buffered readings to the database.
   /// Call before reading session data to ensure all data is persisted.

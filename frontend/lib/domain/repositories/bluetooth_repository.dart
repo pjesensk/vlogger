@@ -13,7 +13,8 @@ abstract class BluetoothRepository {
 
   /// Discover available Bluetooth devices (filtered for ELM327).
   /// Returns list of (name, address) tuples.
-  Future<Either<Failure, List<({String name, String address})>>> discoverDevices();
+  Future<Either<Failure, List<({String name, String address})>>>
+  discoverDevices();
 
   /// Connect to a specific device by address via SPP.
   Future<Either<Failure, void>> connect(String address);

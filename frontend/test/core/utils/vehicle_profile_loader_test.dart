@@ -67,17 +67,21 @@ void main() {
     // Mock the asset bundle
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMessageHandler('flutter/assets', (message) async {
-      final key = String.fromCharCodes(message!.buffer.asUint8List());
-      if (key.contains('bmw_m140i.yaml')) {
-        final bytes = utf8.encode(_bmwYaml);
-        return ByteData.sublistView(Uint8List.fromList(bytes)).buffer.asByteData();
-      }
-      if (key.contains('lada_niva.yaml')) {
-        final bytes = utf8.encode(_ladaYaml);
-        return ByteData.sublistView(Uint8List.fromList(bytes)).buffer.asByteData();
-      }
-      return null;
-    });
+          final key = String.fromCharCodes(message!.buffer.asUint8List());
+          if (key.contains('bmw_m140i.yaml')) {
+            final bytes = utf8.encode(_bmwYaml);
+            return ByteData.sublistView(
+              Uint8List.fromList(bytes),
+            ).buffer.asByteData();
+          }
+          if (key.contains('lada_niva.yaml')) {
+            final bytes = utf8.encode(_ladaYaml);
+            return ByteData.sublistView(
+              Uint8List.fromList(bytes),
+            ).buffer.asByteData();
+          }
+          return null;
+        });
   });
 
   tearDown(() {
@@ -141,4 +145,27 @@ void main() {
     final profile = await loader.loadProfile('bmw_m140i.yaml');
     expect(profile.name, 'BMW M140i xDrive');
   });
+
+  test(
+    'listProfileFilenames lists only top-level YAML profiles, sorted',
+    () async {
+      final manifest = const StandardMessageCodec()
+          .encodeMessage(<String, Object>{
+            'assets/vehicle_profiles/lada_niva.yaml': <Object>[],
+            'assets/vehicle_profiles/bmw_m140i.yaml': <Object>[],
+            'assets/vehicle_profiles/README.md': <Object>[],
+            'assets/vehicle_profiles/nested/other.yaml': <Object>[],
+            'assets/other/unrelated.yaml': <Object>[],
+          });
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMessageHandler('flutter/assets', (message) async {
+            final key = String.fromCharCodes(message!.buffer.asUint8List());
+            return key == 'AssetManifest.bin' ? manifest : null;
+          });
+
+      final names = await VehicleProfileLoader().listProfileFilenames();
+
+      expect(names, ['bmw_m140i.yaml', 'lada_niva.yaml']);
+    },
+  );
 }
