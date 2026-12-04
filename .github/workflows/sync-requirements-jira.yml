@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install Jira planning agent dependencies
-        run: pip install --requirement .github/scripts/requirements-jira-sync.txt
+      - name: Install agent dependencies
+        run: pip install --requirement .github/scripts/requirements-agents.txt
       - name: Synchronize approved requirements
         run: python3 .github/scripts/sync_jira_work_items.py

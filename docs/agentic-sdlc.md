@@ -16,6 +16,9 @@ The diagram source is `docs/agentic-sdlc-flow.mmd`.
 5. **Pull request.** A PR changes `docs/requirements/`. `validate-jira-work-items.yml` runs `sync_jira_work_items.py --validate` (approvals and batch table). The script has no unit tests yet.
 6. **Merge to the default branch.** `sync-requirements-jira.yml` runs `sync_jira_work_items.py`.
 
+7. **Implement a Story (3a).** Run the workflow `implement-story.yml` with a Jira Story key (skill `agents/skills/developer-story-to-implementation.md`, Copilot entry `.github/skills/developer-story-to-implementation/SKILL.md`, agent `.github/agents/developer.agent.md`). The script finds the Story in `docs/requirements/` through its `jira-sync-*` label, moves the issue to In Progress, runs one Strands developer agent per open acceptance criterion, then a gate fixer (at most five attempts) and a reviewer. It writes `docs/verification/<story-id>.json`, pushes `agent/<key>-<slug>`, opens a pull request to the default branch and dispatches step 8.
+8. **Verify the pull request (3b).** `verify-story.yml` runs on that dispatch and on later pushes to an `agent/*` pull request. The `test` job has no secrets: it re-runs the allowlisted checks and the component quality gates, checks the changed paths, and checks that the register changed only by ticks and the Story's status. The `report` job has the Jira token and never runs pull-request code. It ticks the passed criteria in the register and in Jira, comments on the pull request and the issue, and moves the issue forward: **Quality Gate** when criteria remain blocked, **Ready for Release** when all pass. A person reviews and merges; **Done** comes from the requirement sync after merge.
+
 ## Mandatory invariants
 
 JI-1 to JI-6 in `agents/skills/po-spec-to-jira-work-items.md` are the rules of this process: Jira is the only tracker; the batch table is the contract; the hierarchy is requirement ← Feature ← Stories; Delivery status is evidence-based; status moves forward only; re-runs are idempotent and non-destructive. The script enforces them; it has no unit tests yet (see `AI_CONTEXT.md`).
@@ -53,13 +56,30 @@ A section with an unticked or unnamed approval is skipped. A ticked approval wit
 | `JIRA_PROJECT_KEY` | Variable | Target project |
 | `LLM_URL`, `LLM_TOKEN` | Secrets | OpenAI-compatible endpoint for the planning agent |
 | `LLM_MODEL` | Variable | Model identifier |
+| `JIRA_*`, `LLM_*` | Same names | Also used by `implement-story.yml`; `verify-story.yml` uses only `JIRA_*`, and only in its `report` job |
 
 Never commit these values or print them in logs.
+
+## Story implementation and verification (steps 3a and 3b)
+
+Additional configuration: the repository setting *Actions → Allow GitHub Actions to create and approve pull requests* must be on. Optional: replace `GH_TOKEN` in `implement-story.yml` with a GitHub App token so that `ci.yml` also runs on agent pull requests; with `GITHUB_TOKEN`, GitHub starts no other workflow for the pull request, which is why `implement-story.yml` dispatches `verify-story.yml` itself. The workflows use the statuses Backlog, In Progress, Quality Gate, Ready for Release and Done.
+
+Rules the scripts enforce:
+
+- Agents write only under `frontend/`, `backend/`, `simhub/`, `docs/` (not `docs/requirements/`, `docs/architecture/`, `docs/spec.md`, `docs/plan.md`, `docs/tasks.md`) and `README.md`. They never edit `.github/`, `agents/`, `quality-gates.sh`, analysis or gate configuration, image definitions, or `AGENTS.md`.
+- Agents report a criterion as `blocked`, with a reason, when it depends on an open design gate; they never settle a gate. Blocked criteria stay unticked and keep the issue in Quality Gate.
+- Only the script ticks criteria, only for checks it re-ran successfully, and the verifier rejects any other register change.
+- Every check is an allowlisted command without shell syntax (`flutter test|analyze`, `./gradlew test`, `python -m pytest`). Agent and check subprocesses run without secret environment variables.
+- Jira moves are forward only and never skip validation of the Story's approvals.
+
+Limits: an agent can write a weak test; the reviewer agent and the human pull-request review are the controls, and nothing merges automatically. Real Jira, LLM and GitHub runs can only be exercised on GitHub (T-PROC-013).
 
 ## Local checks
 
 ```bash
 python3 .github/scripts/sync_jira_work_items.py --validate        # approvals and batch table; no Jira or LLM access
+python3 -m unittest discover -s .github/scripts -p 'test_*.py'     # story automation; no network
+python3 .github/scripts/implement_story.py --story VL-12 --resolve-only   # reads Jira only (needs JIRA_* variables)
 ```
 
 ## Limits

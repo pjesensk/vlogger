@@ -23,7 +23,20 @@ flowchart LR
     SYNC --> LINK[Feature linked to requirement;<br/>Stories have Feature as parent]
     LINK --> STATUS[Apply Delivery status<br/>forward only: To Do, In Progress, Done]
     STATUS --> VERIFY[Read back issues and verify<br/>labels and links]
-    VERIFY --> DELIVERY[Architect / developer / tester<br/>work the Stories in Jira]
+    VERIFY --> DELIVERY[Stories in Jira:<br/>Delivery status applied]
+    DELIVERY --> DISPATCH[3a. implement-story.yml<br/>input: Jira Story key]
+    DISPATCH --> RESOLVE[Resolve Story by jira-sync label;<br/>Jira to In Progress]
+    RESOLVE --> DEV[Strands developer agent<br/>per open criterion]
+    DEV --> FIX[Gate fixer, max 5 rounds;<br/>reviewer agent]
+    FIX --> AGENTPR[Pull request from agent branch<br/>with verification manifest]
+    AGENTPR --> TEST[3b. verify-story.yml test job:<br/>no secrets, re-run checks and gates]
+    TEST --> REPORT[report job: tick criteria,<br/>comment on PR and Jira]
+    REPORT --> BLOCKED{All criteria<br/>pass?}
+    BLOCKED -- Blocked remain --> QG[Jira: Quality Gate]
+    BLOCKED -- All pass --> RFR[Jira: Ready for Release]
+    QG --> HUMAN[Human review and merge]
+    RFR --> HUMAN
+    HUMAN --> DONE[Requirement sync after merge:<br/>Jira Done]
 
     classDef done fill:#d9ead3,stroke:#38761d,color:#000
     classDef next fill:#fff2cc,stroke:#bf9000,color:#000
@@ -31,3 +44,4 @@ flowchart LR
     class ART1,APPROVE1,PO2,ART2,APPROVE2,PR,VALIDATE done
     class ARCH,ART3,APPROVE3 planned
     class MERGE,WAIT,DISCOVER,PLAN,CHECK,SYNC,LINK,STATUS,VERIFY,DELIVERY next
+    class DISPATCH,RESOLVE,DEV,FIX,AGENTPR,TEST,REPORT,BLOCKED,QG,RFR,HUMAN,DONE planned
