@@ -4,8 +4,10 @@ on:
   pull_request:
     paths:
       - docs/requirements/**
+      - docs/architecture/**
       - .github/scripts/**
       - .github/skills/**
+      - .github/agents/**
       - agents/skills/**
       - AGENTS.md
       - AI_CONTEXT.md

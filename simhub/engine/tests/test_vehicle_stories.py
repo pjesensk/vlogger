@@ -1,4 +1,4 @@
-"""Golden frames and demo-story behaviour of the shipped scenarios (T-PROD-114)."""
+"""Golden frames and scenario-story behaviour of the shipped scenarios (T-PROD-114)."""
 
 import statistics
 

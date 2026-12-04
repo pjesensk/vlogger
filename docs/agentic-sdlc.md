@@ -8,14 +8,17 @@ The diagram source is `docs/agentic-sdlc-flow.mmd`.
 
 1. **Business requirement → specification.** A Proxy Product Owner (PO) uses the skill `agents/skills/po-business-requirement-to-spec.md` (Copilot entry: `.github/skills/po-business-requirement-to-spec/SKILL.md`). Output: a `## <Requirement ID> — <title>` section in `docs/requirements/requirements.md`, with `### Business requirement` and `### Specification` subsections.
 2. **Specification approval.** The Proxy PO ticks `Proxy Product Owner approval for Jira work-item decomposition` and names the approver.
-3. **Specification → Jira work items.** The skill `agents/skills/po-spec-to-jira-work-items.md` adds a `### Jira work items` subsection: a batch table, one Feature, and independently deliverable Stories.
+2a. **Specification → solution architecture.** The Architect runs the skill `agents/skills/architect-feature-to-architecture.md`. It has two Copilot entry points: the skill `/architect-feature-to-architecture` and the custom agent `architect` (`.github/agents/architect.agent.md`).
+
+    Output: `docs/architecture/<requirement-id>.md`. It contains Mermaid views, interface contracts, ADRs, a traceability matrix, delivery impact, and risks, and ends with a named Architect approval. The architecture never edits the specification or the batch. Instead it adds "Feedback for 2b" (Story splits, blockers) and "Feedback for the Proxy PO". The session guide is in `docs/architecture/README.md`.
+3. **Specification → Jira work items (2b).** The skill `agents/skills/po-spec-to-jira-work-items.md` adds a `### Jira work items` subsection: a batch table, one Feature, and independently deliverable Stories. It takes the architecture feedback as input.
 4. **Batch approval.** The Proxy PO ticks `Proxy Product Owner approves this Jira batch for creation` and names the approver.
-5. **Pull request.** A PR changes `docs/requirements/`. `validate-jira-work-items.yml` runs the script unit tests and `sync_jira_work_items.py --validate`.
+5. **Pull request.** A PR changes `docs/requirements/`. `validate-jira-work-items.yml` runs `sync_jira_work_items.py --validate` (approvals and batch table). The script has no unit tests yet.
 6. **Merge to the default branch.** `sync-requirements-jira.yml` runs `sync_jira_work_items.py`.
 
 ## Mandatory invariants
 
-JI-1 to JI-6 in `agents/skills/po-spec-to-jira-work-items.md` are the rules of this process: Jira is the only tracker; the batch table is the contract; the hierarchy is requirement ← Feature ← Stories; Delivery status is evidence-based; status moves forward only; re-runs are idempotent and non-destructive. The script enforces them and the unit tests prove it.
+JI-1 to JI-6 in `agents/skills/po-spec-to-jira-work-items.md` are the rules of this process: Jira is the only tracker; the batch table is the contract; the hierarchy is requirement ← Feature ← Stories; Delivery status is evidence-based; status moves forward only; re-runs are idempotent and non-destructive. The script enforces them; it has no unit tests yet (see `AI_CONTEXT.md`).
 
 ## What the synchronization does
 

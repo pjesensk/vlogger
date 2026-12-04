@@ -119,7 +119,7 @@ Req. 1 (`docs/requirements/requirements.md`) is delivered as one Feature with ei
 - **Verification gaps:** optional-service outage integration test, one versioned core-workflow procedure with an evidence record (R1-S05, R1-S06).
 - **Documentation and release:** end-user guidance, limitations, release checklist (R1-S07, R1-S08).
 
-Design gates DG-R1-001 (Android surface), DG-R1-004 (retention) and DG-R1-006 (stale-value threshold) remain open and block acceptance, not code-level work. Synchronization stays optional to the core path (DG-R1-005). Jira synchronization creates issues in their initial status and does not transition them; the Done/In Progress status in the Req. 1 table is applied by a person in the tracker.
+Design gates DG-R1-001 (Android surface), DG-R1-004 (retention) and DG-R1-006 (stale-value threshold) remain open and block acceptance, not code-level work. Synchronization stays optional to the core path (DG-R1-005). Jira synchronization creates missing issues and moves each one forward (never backward) to the Delivery status in the Req. 1 batch table through permitted workflow transitions (JI-5).
 
 ## Single Compose file and release pipeline (approved)
 
@@ -207,7 +207,7 @@ Covers FR-PROD-014 and AC-PROD-016. Today the backend receives telemetry in seve
 - This plan documents the record that the client writes today. It is **not** the durable, idempotent synchronization contract. T-PROD-106 / NFR-PROD-003 and DG-R1-005 stay open, and a later contract may replace this schema through its own review.
 - `metric_name` and `unit` come from the profile text. Renaming a PID in a profile changes stored tags, so analytics must not depend on them.
 - The end-to-end test needs a running stack and is not part of the gates. A regression in the uploader schema is caught by the frontend contract unit test instead.
-- Deleting the fixtures removes the one-command demo data load. Mitigation: `simhub-e2e.sh` gives a one-command replacement on a running stack.
+- Deleting the fixtures removes the one-command sample-data load. Mitigation: `simhub-e2e.sh` gives a one-command replacement on a running stack.
 
 ## Risk controls
 

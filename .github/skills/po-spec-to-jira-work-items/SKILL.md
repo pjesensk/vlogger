@@ -30,6 +30,6 @@ Do not bypass these by hand-creating or transitioning issues; fix the batch tabl
 - A schema-safe creation manifest and credential-safe read-only/create/verify commands.
 - Explicit blockers for unapproved Android target, CAN transport/profile, retention, and synchronization decisions.
 
-## Demo prompt
+## Example prompt
 
 `/po-spec-to-jira-work-items Draft the complete Jira Feature and Story batch for the approved requirement section <requirement> in docs/requirements/. Do not contact or create anything in Jira.`

@@ -6,7 +6,7 @@
 - `backend/` — Spring Boot dashboard and analytics service plus local Compose support.
 - `simhub/` — independently built vehicle CAN simulator projects. Simulators publish only to their configured isolated CAN endpoint; they never access backend services.
 - `docs/` — current product requirements, architecture, interfaces, and delivery tasks.
-- `agents/skills/` — reusable, tool-neutral engineering procedures.
+- `agents/skills/` — reusable, tool-neutral engineering procedures. Copilot-discoverable mirrors live in `.github/skills/<name>/SKILL.md`; the Architect custom agent is `.github/agents/architect.agent.md`.
 
 ## Required workflow
 
@@ -18,6 +18,7 @@
 ## Product intake and Jira work
 
 - Use `agents/skills/po-business-requirement-to-spec.md` to turn a Jira business requirement into a testable specification; Proxy Product Owner approval is required before decomposition.
+- Use `agents/skills/architect-feature-to-architecture.md` (step 2a) to turn an approved specification into `docs/architecture/<requirement-id>.md`: Mermaid views, interface contracts, ADRs, a traceability matrix, delivery impact, and risks. It never edits the specification or the Jira batch, and it stops for a named Architect approval. Session guide: `docs/architecture/README.md`.
 - Use `agents/skills/po-spec-to-jira-work-items.md` to draft and, only after approval, create traceable Jira Feature and Story items.
 - Jira is the only tracker, and these invariants are mandatory (full text: JI-1 to JI-6 in `agents/skills/po-spec-to-jira-work-items.md`):
   - The batch table is the contract. It has exactly one Feature row plus one Story row per Story, and planned items must equal it exactly.

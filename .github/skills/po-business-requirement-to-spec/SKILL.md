@@ -19,6 +19,6 @@ Use this skill when acting as the Proxy Product Owner for a new business require
 - A `### Specification` subsection with scope, exclusions, FR/NFR/AC/edge-case IDs, lifecycle states, verification plan, decision gates, and an unambiguous approval record.
 - No Jira item creation. After approval, invoke `/po-spec-to-jira-work-items`.
 
-## Demo prompt
+## Example prompt
 
 `/po-business-requirement-to-spec Turn the requirement section named <requirement> in docs/requirements/ into a complete draft specification. Preserve unresolved architecture decisions as gates and do not create Jira issues.`
