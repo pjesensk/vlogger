@@ -182,6 +182,29 @@ def reset_approvals(text):
     return "\n".join(out)
 
 
+def approve(text, approver, date, note):
+    """Record both approvals of a drafted section: tick them and name the approver and the date.
+
+    Only a section that is fully pending is changed (both boxes unticked, both records still the reset text). Anything
+    else, including a half-approved or hand-edited section, is returned unchanged so a person's entries are never
+    overwritten. Returns (new text, True when the section was changed).
+    """
+    lines = text.split("\n")
+    boxes = [(index, re.fullmatch(r"- \[( |x|X)\] (.+?)\.?", line.strip())) for index, line in enumerate(lines)]
+    spec = [i for i, m in boxes if m and m.group(2) == SPECIFICATION_CHECKBOX]
+    backlog = [i for i, m in boxes if m and m.group(2) == BACKLOG_CHECKBOX]
+    pending = [i for i, line in enumerate(lines) if line.strip() in (PENDING_SPECIFICATION, PENDING_BACKLOG)]
+    if len(spec) != 1 or len(backlog) != 1 or len(pending) != 2:
+        return text, False
+    if any(boxes[i][1].group(1) != " " for i in spec + backlog):
+        return text, False
+    for index in spec + backlog:
+        lines[index] = lines[index].replace("- [ ]", "- [x]", 1)
+    for index in pending:
+        lines[index] = lines[index].replace("_pending_ · Date: _pending_", f"{approver} · Date: {date}", 1).replace("Decision/comments: _pending_", f"Decision/comments: {note}", 1)
+    return "\n".join(lines), True
+
+
 def preserve_progress(old, new):
     """Keep verified delivery progress of an existing section in a redraft.
 

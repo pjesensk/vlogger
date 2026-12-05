@@ -7,7 +7,7 @@ PO agent writes the complete section (Business requirement, Specification, Jira 
 validates it, resets both approvals, keeps verified progress and splices it into the register without touching
 other sections -> branch `requirement/<key>-<slug>`, commit, pull request, Jira comment. The agent never writes
 files; this script is the only code that writes to git, GitHub and Jira, and it never edits or transitions the
-ticket. Merging the approved pull request runs step 2b (sync_jira_work_items.py) for the changed sections only.
+ticket. Merging the pull request is the approval and runs step 2b (sync_jira_work_items.py) for the changed sections only.
 """
 from __future__ import annotations
 
@@ -142,41 +142,13 @@ def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40].strip("-")
 
 
-def approval_lines(updated, document_id):
-    """1-based line numbers, in the register file, of the two approval checkboxes of one section (None when missing)."""
-    lines = updated.split("\n")
-    span = next((s for s in register.spans_in("draft", lines) if s.document_id == document_id), None)
-    found = {}
-    for number in range(span.start, span.end) if span else []:
-        for name in (register.SPECIFICATION_CHECKBOX, register.BACKLOG_CHECKBOX):
-            if lines[number].startswith(f"- [ ] {name}"):
-                found[name] = number + 1
-    return found.get(register.SPECIFICATION_CHECKBOX), found.get(register.BACKLOG_CHECKBOX)
-
-
-def approval_steps(path, branch, document_id, updated):
-    """Reviewer instructions that name the file, the two lines and the exact text to enter."""
-    server, repo = os.environ.get("GITHUB_SERVER_URL", "https://github.com"), os.environ.get("GITHUB_REPOSITORY", "")
-    spec_line, batch_line = approval_lines(updated, document_id)
-    link = f"[edit `{path}` on `{branch}`]({server}/{repo}/edit/{branch}/{path})" if repo else f"edit `{path}` on `{branch}`"
-    return "\n".join([
-        f"1. Review the section `{document_id}` in the *Files changed* tab. The Jira ticket is the source of truth; if the section differs from it, fix the section or the ticket and re-run the workflow.",
-        f"2. Record both approvals: {link} (pencil icon on the file) and change these two pairs of lines" + (f" (lines {spec_line} and {batch_line})" if spec_line and batch_line else "") + ":",
-        f"   - `- [ ] {register.SPECIFICATION_CHECKBOX}` -> `- [x] {register.SPECIFICATION_CHECKBOX}`, and on the next line replace the first `_pending_` (after `Approver name:`) with your name",
-        f"   - `- [ ] {register.BACKLOG_CHECKBOX}.` -> `- [x] {register.BACKLOG_CHECKBOX}.`, and on the next line replace the first `_pending_` (after `Approver:`) with your name",
-        "   Optionally fill in the date and comment. Commit the change to this branch.",
-        "3. Click **Ready for review**. The check `approval` runs then and must pass; it does not run while the pull request is a draft.",
-        "4. Merge. The Jira synchronization runs for this section only.",
-    ])
-
-
-def pull_request_body(key, document_id, issue, url, notes, created, jira_url, path, branch, updated):
+def pull_request_body(key, document_id, issue, url, notes, created, jira_url):
     return "\n\n".join([
         f"Drafted by the requirement agent from [{key}]({jira_url}) ({'new section' if created else 'revised section'} `{document_id}`). Run: {url}",
         f"**Source of truth.** The Jira ticket {key}. Where the register differed from it, the draft follows the ticket; nothing is asked of you except the approval.",
         "**What the agent changed because of the ticket**\n" + (notes.strip() or "- no content change besides the reset approvals"),
-        f"**How to approve**\n{approval_steps(path, branch, document_id, updated)}",
-        "Merging runs the Jira synchronization for this section only: the Feature is linked to the ticket, Stories are created or updated, nothing is deleted or moved backward.",
+        "**How to approve.** Review the section in the *Files changed* tab; the Jira ticket is the source of truth, so if the section differs from it, change the ticket and re-run this workflow. Do not edit the approval lines: **merging this pull request is the approval**. The workflow records both approvals in the register with the GitHub user who merged it as the approver and the merge date, synchronizes Jira, and then commits that record to the default branch. To reject, close the pull request without merging.",
+        "The synchronization covers this section only: the Feature is linked to the ticket, Stories are created or updated, nothing is deleted or moved backward.",
     ])
 
 
@@ -186,13 +158,7 @@ def publish(root, base, branch, title, body, github):
     if open_pulls:
         pull = github.request("PATCH", f"/pulls/{open_pulls[0]['number']}", {"title": title, "body": body})
     else:
-        # A draft cannot be merged, so the approval check (which skips drafts) does not fail before a person acted.
-        payload = {"title": title, "head": branch, "base": base, "body": body}
-        try:
-            pull = github.request("POST", "/pulls", {**payload, "draft": True})
-        except RuntimeError as error:
-            print(f"Draft pull request not possible ({str(error)[:200]}); opening a regular pull request")
-            pull = github.request("POST", "/pulls", payload)
+        pull = github.request("POST", "/pulls", {"title": title, "head": branch, "base": base, "body": body})
     github.request("POST", f"/issues/{pull['number']}/labels", {"labels": ["requirement-draft"]})
     return pull
 
@@ -249,10 +215,9 @@ def main():
     io.git(root, "add", str(target))
     io.git(root, *io.BOT, "commit", "-m", f"docs({document_id}): draft specification and Jira batch for {key}\n\nJira-Issue: {key}")
     jira_url = f"{jira.base_url}/browse/{key}"
-    relative = target.relative_to(root).as_posix()
-    body = pull_request_body(key, document_id, issue, url, notes, span is None, jira_url, relative, branch, updated)
+    body = pull_request_body(key, document_id, issue, url, notes, span is None, jira_url)
     pull = publish(root, args.base, branch, f"[{key}] {issue['summary']}: specification and Jira batch", body, io.GitHub())
-    io.jira_comment(jira, key, f"{COMMENT_PREFIX} Specification and Jira batch drafted for review: {pull['html_url']}. Merging an approved pull request creates the Feature and Stories; this ticket is not edited. Run: {url}")
+    io.jira_comment(jira, key, f"{COMMENT_PREFIX} Specification and Jira batch drafted for review: {pull['html_url']}. Merging that pull request approves it and creates the Feature and Stories; this ticket is not edited. Run: {url}")
     print(f"Pull request #{pull['number']}: {pull['html_url']}")
 
 

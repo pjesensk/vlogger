@@ -1,24 +1,28 @@
 name: Requirement to Jira
 
-# Step 1 of the agentic SDLC, as one workflow with three jobs.
+# Step 1 of the agentic SDLC, as one workflow with four jobs.
 #
 #   draft        workflow_dispatch(requirement_key). A Strands Product Owner agent reads the Jira business
 #                requirement (the source of truth: it overrides whatever the register says) and drafts or revises its
 #                section in docs/requirements (Business requirement, Specification, Jira work items) on branch
-#                requirement/<key>-<slug>, and opens or updates a DRAFT pull request for the Proxy Product Owner.
-#                Both approvals are reset to _pending_. The ticket is never edited; only a comment with the pull
+#                requirement/<key>-<slug>, and opens or updates a pull request for the Proxy Product Owner. Both
+#                approvals stay _pending_ in the branch. The ticket is never edited; only a comment with the pull
 #                request link is added.
-#   validate     pull_request. Credential-free structure check of the register; runs on drafts too.
-#   approval     pull_request that is not a draft. Every section changed by the pull request must carry both
-#                approvals with a named approver. The reviewer records the approvals in the pull request branch and
-#                then marks the pull request "Ready for review"; a draft cannot be merged, so an unapproved section
-#                is never merged and the gate does not show a failure while the draft is still being reviewed.
-#   synchronize  pull_request closed and merged. Creates or updates the Feature and Stories of the changed sections
-#                in Jira (sync_jira_work_items.py --changed-since). Nothing is deleted, re-parented or moved backward.
+#   validate     pull_request. Credential-free structure check of the register.
+#   approval     pull_request from any branch EXCEPT requirement/*. A hand-written change must already carry both
+#                approvals with a named approver in every section it changes.
+#   synchronize  pull_request closed and merged. MERGING IS THE APPROVAL for a requirement/* pull request: the person
+#                who merged it is recorded as the approver of both approvals and the merge date as their date
+#                (record_approval.py). Then it creates or updates the Feature and Stories of the changed sections in
+#                Jira (sync_jira_work_items.py --changed-since --require-approved; nothing is deleted, re-parented or
+#                moved backward) and, only after that succeeded, commits the approval record to the default branch
+#                with [skip ci]. If the push is refused (branch protection) the log says so; the Jira items exist and
+#                the record can be committed by hand.
 #
 # Repository secret: GH_TOKEN, a classic personal access token with the repo and workflow scopes. The draft job uses it
-# so that the pull request it opens starts the validate job. Without GH_TOKEN the job falls back to GITHUB_TOKEN, which
-# needs Actions > "Allow GitHub Actions to create and approve pull requests" and does not start other workflows.
+# so that the pull request it opens starts the validate job; the synchronize job uses it to push the approval record.
+# Without GH_TOKEN both fall back to GITHUB_TOKEN, which needs Actions > "Allow GitHub Actions to create and approve
+# pull requests" and does not start other workflows.
 
 on:
   workflow_dispatch:
@@ -28,7 +32,7 @@ on:
         required: true
         type: string
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, closed]
+    types: [opened, synchronize, reopened, closed]
     paths:
       - docs/requirements/**
       - docs/architecture/**
@@ -94,12 +98,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Automation unit tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
       - name: Validate the structure of the approved sections
         run: python3 .github/scripts/sync_jira_work_items.py --validate
 
   approval:
-    # Not for drafts: a draft pull request cannot be merged, so the approval is checked when it is marked ready.
-    if: github.event_name == 'pull_request' && github.event.action != 'closed' && !github.event.pull_request.draft
+    # A requirement/* pull request is approved by its merge (see synchronize); every other change must carry the approvals.
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && !startsWith(github.head_ref, 'requirement/')
     runs-on: ubuntu-latest
     concurrency:
       group: requirement-approval-${{ github.event.pull_request.number }}
@@ -124,6 +130,8 @@ jobs:
     concurrency:
       group: requirement-synchronize
       cancel-in-progress: false
+    permissions:
+      contents: write
     env:
       JIRA_URL: ${{ secrets.JIRA_URL }}
       JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
@@ -132,6 +140,7 @@ jobs:
       LLM_URL: ${{ secrets.LLM_URL }}
       LLM_TOKEN: ${{ secrets.LLM_TOKEN }}
       LLM_MODEL: ${{ vars.LLM_MODEL }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -143,7 +152,37 @@ jobs:
           python-version: '3.12'
       - name: Install agent dependencies
         run: pip install --requirement .github/scripts/requirements-agents.txt
-      - name: Synchronize the sections the pull request changed
+      - name: Record the approval of the merged requirement sections
+        if: startsWith(github.event.pull_request.head.ref, 'requirement/')
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: python3 .github/scripts/sync_jira_work_items.py --changed-since "$BASE_SHA"
+          APPROVER: ${{ github.event.pull_request.merged_by.login }}
+          MERGED_AT: ${{ github.event.pull_request.merged_at }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: python3 .github/scripts/record_approval.py --changed-since "$BASE_SHA" --approver "$APPROVER" --date "${MERGED_AT%%T*}" --pull-request "$PULL_REQUEST"
+      - name: Synchronize the sections the pull request changed
+        run: python3 .github/scripts/sync_jira_work_items.py --changed-since "$BASE_SHA" --require-approved
+      - name: Commit the approval record to the default branch
+        if: startsWith(github.event.pull_request.head.ref, 'requirement/')
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN || github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: |
+          if git diff --quiet -- docs/requirements; then
+            echo "No approval record to commit."
+            exit 0
+          fi
+          header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          git config user.name "vlogger-requirement-agent"
+          git config user.email "vlogger-requirement-agent@users.noreply.github.com"
+          git add docs/requirements
+          git commit -m "docs: record approval of pull request #${PULL_REQUEST} [skip ci]"
+          for attempt in 1 2 3; do
+            if git -c "http.${GITHUB_SERVER_URL}/.extraheader=${header}" push origin "HEAD:refs/heads/${DEFAULT_BRANCH}"; then
+              exit 0
+            fi
+            git -c "http.${GITHUB_SERVER_URL}/.extraheader=${header}" fetch origin "${DEFAULT_BRANCH}"
+            git rebase "origin/${DEFAULT_BRANCH}"
+          done
+          echo "::error::The approval record could not be pushed to ${DEFAULT_BRANCH} (branch protection?). Jira was synchronized; commit docs/requirements by hand."
+          exit 1
