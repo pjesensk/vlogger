@@ -328,7 +328,7 @@ The **Delivery status** column follows the code baseline in the Specification ("
 **Description:** Keep optional clients (synchronization, backend analytics, predictive insights) and their configuration off the core startup, capture, rendering, and storage paths. Validate the integrated workflow with optional endpoints unavailable, without disconnecting the approved source.
 
 **Acceptance criteria**
-- [ ] With optional services already down, the app launches; when they become unreachable during capture, a known new reading appears live and can be retrieved after restart.
+- [x] With optional services already down, the app launches; when they become unreachable during capture, a known new reading appears live and can be retrieved after restart.
 - [x] No simulator has backend credentials or a direct backend publish path.
 
 **Verification:** dependency-failure tests and configuration review. **Owner:** Developer/Tester/DevOps. **Dependencies:** R1-S01 to S04.
