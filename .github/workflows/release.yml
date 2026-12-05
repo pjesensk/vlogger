@@ -8,6 +8,11 @@ name: Release
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'agents/**'
+      - '.github/**'
 
 concurrency:
   group: release

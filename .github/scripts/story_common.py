@@ -63,16 +63,14 @@ def find_story_file(requirements, story_id):
 
 
 def resolve_story(requirements, labels):
-    """Find the approved Story whose idempotency label is on the Jira issue."""
+    """Find the Story whose idempotency label is on the Jira issue (the register on the default branch is approved)."""
     matches = []
     for document_id, title, text in sync.requirement_sections(requirements):
-        if not sync.is_approved(title, text):
-            continue
         for item_id, (role, status) in sync.backlog_items(text).items():
             if role == "story" and sync.sync_label(document_id, item_id) in labels:
                 matches.append((document_id, item_id, status))
     if len(matches) != 1:
-        fail(f"The Jira issue maps to {len(matches)} approved Stories in {requirements}; expected exactly one (label jira-sync-<requirement>-<id>)")
+        fail(f"The Jira issue maps to {len(matches)} Stories in {requirements}; expected exactly one (label jira-sync-<requirement>-<id>)")
     document_id, story_id, status = matches[0]
     return Story(document_id, story_id, status, find_story_file(requirements, story_id))
 

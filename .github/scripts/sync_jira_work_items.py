@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Synchronize approved requirements in docs/requirements to Jira Features and Stories (step 2b).
+"""Synchronize the requirements in docs/requirements to Jira Features and Stories (step 2b).
+
+The register on the default branch is approved by the merge commit that last changed it; this script reads its
+current version and checks no approvals. Every run cross-checks and updates Jira: missing items are created, reused
+items are refreshed from the register, nothing is deleted or re-parented, and status only moves forward.
 
 The LLM only maps the batch onto the Jira project metadata (issue types, fields, links). Summaries and
 descriptions are rendered from the register by code (requirement_adf), so every run writes the same text.
@@ -23,10 +27,6 @@ import requirement_register as register
 
 def fail(message):
     raise RuntimeError(message)
-
-
-SPECIFICATION_APPROVAL = ("- [x] Proxy Product Owner approval for Jira work-item decomposition", r"Approver name:\s*(?!_pending_)\S+")
-BACKLOG_APPROVAL = ("- [x] Proxy Product Owner approves this Jira batch for creation", r"Approver:\s*(?!_pending_)\S+")
 
 
 def requirement_sections(path):
@@ -62,7 +62,7 @@ STATUSES = ("To Do", "In Progress", "Done")
 
 
 def backlog_items(text):
-    """JI-2/JI-4: parse the batch table. Return {item_id: (role, delivery_status)} parsed from the batch table of an approved section.
+    """JI-2/JI-4: parse the batch table. Return {item_id: (role, delivery_status)} parsed from the batch table of a section.
 
     The table columns are: ID | Type | Summary | Points | Priority | Delivery status | Dependencies.
     A row whose Type starts with "Feature" is the Feature; a "Story" row is a Story. The section must
@@ -85,19 +85,6 @@ def backlog_items(text):
     if roles.count("feature") != 1 or "story" not in roles:
         fail("The batch table must list exactly one Feature and at least one Story")
     return items
-
-
-def is_approved(title, text):
-    """True when both approvals are recorded; False for a draft; fail on a checked but unnamed approval."""
-    approvals = (SPECIFICATION_APPROVAL, BACKLOG_APPROVAL)
-    checked = [checkbox in text for checkbox, _ in approvals]
-    if any(checked) and not all(re.search(approver, text) for (checkbox, approver), done in zip(approvals, checked) if done):
-        fail(f"{title}: an approval is checked without a named approver")
-    if not all(checked):
-        return False
-    if "<PLACEHOLDER>" in text:
-        fail(f"{title}: approved requirement contains an unresolved <PLACEHOLDER>")
-    return True
 
 
 REQUIRED_SUBSECTIONS = ("Business requirement", "Specification", "Jira work items")
@@ -423,18 +410,11 @@ def apply_plan(jira, plan, document_id, items, text, title, requirement_key=None
 
 
 
-def select_sections(path, changed_since=None, root="."):
-    """(document_id, title, text) of the register sections to process; with `changed_since`, only those a change touched."""
-    sections = list(requirement_sections(path))
-    if not changed_since:
-        return sections
-    changed = set(register.changed_ids(root, changed_since, path))
-    return [section for section in sections if section[0] in changed]
-
-
 def check_section(document_id, title, text):
-    """Fail with every structural problem of an approved section (drafts are validated by the PO workflow instead)."""
+    """Fail with every structural problem of a section (headings, batch table, item sections)."""
     problems = section_problems(text, expected_id=document_id)
+    if "<PLACEHOLDER>" in text:
+        problems.append("unresolved <PLACEHOLDER>")
     if problems:
         fail(f"{title}: " + "; ".join(problems))
 
@@ -442,25 +422,20 @@ def check_section(document_id, title, text):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--requirements", default="docs/requirements", help="Markdown file or directory of requirement documents")
-    parser.add_argument("--validate", action="store_true", help="check approvals only; no Jira or LLM access")
-    parser.add_argument("--changed-since", metavar="REVISION", help="only process sections that are new or differ from this git revision")
-    parser.add_argument("--require-approved", action="store_true", help="fail when a selected section is not fully approved (a draft)")
+    parser.add_argument("--validate", action="store_true", help="check the structure only; no Jira or LLM access")
     args = parser.parse_args()
-    approved = []
-    for document_id, title, text in select_sections(args.requirements, args.changed_since):
-        if is_approved(title, text):
-            check_section(document_id, title, text)
-            approved.append((document_id, title, text, backlog_items(text), register.jira_requirement_key(text)))
-            print(f"Approved: {title}")
-        elif args.require_approved:
-            fail(f"{title}: both approvals (specification and Jira batch) must be recorded with a named approver before merging")
-        else:
-            print(f"Skipped draft: {title}")
-    if args.validate or not approved:
+    # The register on the default branch is approved by the merge commit that last changed it, so every section is
+    # synchronized as it is now. Re-running is safe: items are reused by idempotency label and status only moves forward.
+    sections = []
+    for document_id, title, text in requirement_sections(args.requirements):
+        check_section(document_id, title, text)
+        sections.append((document_id, title, text, backlog_items(text), register.jira_requirement_key(text)))
+        print(f"Section: {title}")
+    if args.validate or not sections:
         return
     jira = Jira()
     schema = jira_schema(jira)
-    for document_id, title, text, items, requirement_key in approved:
+    for document_id, title, text, items, requirement_key in sections:
         plan = create_plan(document_id, text, schema, items, requirement_key)
         validate_plan(plan, schema, document_id, items, requirement_key)
         apply_plan(jira, plan, document_id, items, text, title, requirement_key)

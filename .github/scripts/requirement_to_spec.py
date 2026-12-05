@@ -147,7 +147,7 @@ def pull_request_body(key, document_id, issue, url, notes, created, jira_url):
         f"Drafted by the requirement agent from [{key}]({jira_url}) ({'new section' if created else 'revised section'} `{document_id}`). Run: {url}",
         f"**Source of truth.** The Jira ticket {key}. Where the register differed from it, the draft follows the ticket; nothing is asked of you except the approval.",
         "**What the agent changed because of the ticket**\n" + (notes.strip() or "- no content change besides the reset approvals"),
-        "**How to approve.** Review the section in the *Files changed* tab; the Jira ticket is the source of truth, so if the section differs from it, change the ticket and re-run this workflow. Do not edit the approval lines: **merging this pull request is the approval**. The workflow records both approvals in the register with the GitHub user who merged it as the approver and the merge date, synchronizes Jira, and then commits that record to the default branch. To reject, close the pull request without merging.",
+        "**How to approve.** Review the section in the *Files changed* tab; the Jira ticket is the source of truth, so if the section differs from it, change the ticket and re-run this workflow. **Merging this pull request is the approval**; the merge commit records who approved and when. The merge starts the `sync` job, which creates or updates the Feature and Stories in Jira; it can be re-run any time from Actions (*Requirement to Jira*, action `sync`). To reject, close the pull request without merging.",
         "The synchronization covers this section only: the Feature is linked to the ticket, Stories are created or updated, nothing is deleted or moved backward.",
     ])
 

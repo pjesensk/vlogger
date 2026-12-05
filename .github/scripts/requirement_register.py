@@ -2,13 +2,11 @@
 """The requirements register (`## ` sections of docs/requirements/*.md) at line level. Deterministic, no network.
 
 Used by step 1 (requirement_to_spec.py) to find and replace one section without touching the others, and by
-step 2b (sync_jira_work_items.py) to read a section's Jira requirement key, its Feature/Story subsections and the
-sections a merged pull request changed.
+step 2b (sync_jira_work_items.py) to read a section's Jira requirement key and its Feature/Story subsections.
 """
 from __future__ import annotations
 
 import re
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -182,29 +180,6 @@ def reset_approvals(text):
     return "\n".join(out)
 
 
-def approve(text, approver, date, note):
-    """Record both approvals of a drafted section: tick them and name the approver and the date.
-
-    Only a section that is fully pending is changed (both boxes unticked, both records still the reset text). Anything
-    else, including a half-approved or hand-edited section, is returned unchanged so a person's entries are never
-    overwritten. Returns (new text, True when the section was changed).
-    """
-    lines = text.split("\n")
-    boxes = [(index, re.fullmatch(r"- \[( |x|X)\] (.+?)\.?", line.strip())) for index, line in enumerate(lines)]
-    spec = [i for i, m in boxes if m and m.group(2) == SPECIFICATION_CHECKBOX]
-    backlog = [i for i, m in boxes if m and m.group(2) == BACKLOG_CHECKBOX]
-    pending = [i for i, line in enumerate(lines) if line.strip() in (PENDING_SPECIFICATION, PENDING_BACKLOG)]
-    if len(spec) != 1 or len(backlog) != 1 or len(pending) != 2:
-        return text, False
-    if any(boxes[i][1].group(1) != " " for i in spec + backlog):
-        return text, False
-    for index in spec + backlog:
-        lines[index] = lines[index].replace("- [ ]", "- [x]", 1)
-    for index in pending:
-        lines[index] = lines[index].replace("_pending_ · Date: _pending_", f"{approver} · Date: {date}", 1).replace("Decision/comments: _pending_", f"Decision/comments: {note}", 1)
-    return "\n".join(lines), True
-
-
 def preserve_progress(old, new):
     """Keep verified delivery progress of an existing section in a redraft.
 
@@ -227,23 +202,3 @@ def preserve_progress(old, new):
             cells[5] = previous
             lines[index] = "| " + " | ".join(cells) + " |"
     return "\n".join(lines)
-
-
-def sections_at(root, revision, requirements):
-    """{document_id: text} of the register at a git revision; empty when the path did not exist there."""
-    listing = subprocess.run(["git", "ls-tree", "--name-only", revision, "--", requirements.rstrip("/") + ("/" if not requirements.endswith(".md") else "")],
-                             cwd=root, capture_output=True, text=True)
-    if listing.returncode != 0:
-        fail(f"git ls-tree {revision} failed: {listing.stderr.strip()[:300]}")
-    found = {}
-    for name in sorted(n for n in listing.stdout.split("\n") if n.endswith(".md")):
-        lines = subprocess.run(["git", "show", f"{revision}:{name}"], cwd=root, capture_output=True, text=True, check=True).stdout.split("\n")
-        for span in spans_in(name, lines):
-            found[span.document_id] = "\n".join(lines[span.start:span.end]).rstrip("\n")
-    return found
-
-
-def changed_ids(root, revision, requirements):
-    """Identifiers of the sections that are new or differ from `revision`, in register order."""
-    before = sections_at(root, revision, requirements)
-    return [span.document_id for span in spans(Path(root) / requirements) if before.get(span.document_id) != section_text(span)]

@@ -15,13 +15,13 @@ Describe **how** an approved specification will be delivered across the VLogger 
 
 1. PO: business requirement → specification (`po-business-requirement-to-spec`).
 2. **2a. Architect: approved specification → solution architecture (this skill).**
-3. 2b. PO / Scrum Master: specification + architecture → Jira Feature and Stories (`po-spec-to-jira-work-items`), synchronized by the `synchronize` job in `requirement-to-jira.yml` after merge.
+3. 2b. PO / Scrum Master: specification + architecture → Jira Feature and Stories (`po-spec-to-jira-work-items`), synchronized by the `sync` job in `requirement-to-jira.yml` after merge.
 
 The specification must be approved before you start. Do not wait for the Jira batch. If the batch is already approved, the architecture can still add blockers and propose follow-up Stories. It never edits the approved batch.
 
 ## Inputs
 
-- A requirement section in `docs/requirements/` whose `### Specification` has the ticked and named `Proxy Product Owner approval for Jira work-item decomposition`.
+- A requirement section in `docs/requirements/` whose `### Specification` is approved: merged to the default branch (the merge commit is the approval).
 - The current system: `AI_CONTEXT.md`, `AGENTS.md`, `docs/spec.md`, `docs/plan.md`, `docs/tasks.md`, `compose.yaml`, `backend/Containerfile`, `simhub/Containerfile`, `.github/workflows/`, and the source modules the specification touches.
 - The platform/GitOps repository (Terraform, Helm, platform agents), if it is open in the workspace or its path is given. If it is not available, treat everything about the cluster as an assumption or an open question. Never invent manifest contents.
 - The Architect's answers to open design questions.

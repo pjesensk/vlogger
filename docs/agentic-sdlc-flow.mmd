@@ -13,10 +13,10 @@ flowchart LR
     ART2 --> APPROVE2{Proxy PO approves<br/>the Jira batch?}
     APPROVE2 -- Revise --> PO2
     APPROVE2 -- Approve --> PR[Pull request updates<br/>approved requirement section]
-    PR --> VALIDATE[GitHub workflow:<br/>approvals and batch table]
+    PR --> VALIDATE[GitHub workflow:<br/>register structure and batch table]
     VALIDATE --> MERGE{Merged to<br/>default branch?}
     MERGE -- No --> WAIT[No Jira writes]
-    MERGE -- Yes --> DISCOVER[GitHub workflow:<br/>read Jira schema and link types]
+    MERGE -- "Yes = approval" --> DISCOVER[sync job on merge or manual run:<br/>read Jira schema and link types]
     DISCOVER --> PLAN[AWS Strands agent drafts<br/>JSON plan from Markdown]
     PLAN --> CHECK[Script validates plan:<br/>hierarchy, fields, batch table]
     CHECK --> SYNC[Create or reuse by label:<br/>requirement, Feature, Stories]

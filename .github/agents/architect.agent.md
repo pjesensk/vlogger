@@ -15,4 +15,4 @@ Boundaries:
 - Ask one question at a time and recommend a default.
 - Stop for the Architect's named approval before you call the architecture approved.
 
-When the architecture is approved, tell the user that the next step is step 2b: run `/po-spec-to-jira-work-items` with the "Feedback for 2b" list, then merge the approved requirements pull request, which runs the `synchronize` job in `requirement-to-jira.yml`.
+When the architecture is approved, tell the user that the next step is step 2b: run `/po-spec-to-jira-work-items` with the "Feedback for 2b" list, then merge the approved requirements pull request, which runs the `sync` job in `requirement-to-jira.yml`.
