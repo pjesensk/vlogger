@@ -3,12 +3,16 @@ name: Requirement to Jira
 # Step 1 of the agentic SDLC, as one workflow with three jobs.
 #
 #   draft        workflow_dispatch(requirement_key). A Strands Product Owner agent reads the Jira business
-#                requirement and drafts or revises its section in docs/requirements (Business requirement,
-#                Specification, Jira work items) on branch requirement/<key>-<slug>, and opens or updates a pull
-#                request for the Proxy Product Owner. Both approvals are reset to _pending_. The ticket is never
-#                edited; only a comment with the pull request link is added.
-#   validate     pull_request. Credential-free checks: structure of approved sections, and every
-#                section changed by the pull request must carry both approvals with a named approver.
+#                requirement (the source of truth: it overrides whatever the register says) and drafts or revises its
+#                section in docs/requirements (Business requirement, Specification, Jira work items) on branch
+#                requirement/<key>-<slug>, and opens or updates a DRAFT pull request for the Proxy Product Owner.
+#                Both approvals are reset to _pending_. The ticket is never edited; only a comment with the pull
+#                request link is added.
+#   validate     pull_request. Credential-free structure check of the register; runs on drafts too.
+#   approval     pull_request that is not a draft. Every section changed by the pull request must carry both
+#                approvals with a named approver. The reviewer records the approvals in the pull request branch and
+#                then marks the pull request "Ready for review"; a draft cannot be merged, so an unapproved section
+#                is never merged and the gate does not show a failure while the draft is still being reviewed.
 #   synchronize  pull_request closed and merged. Creates or updates the Feature and Stories of the changed sections
 #                in Jira (sync_jira_work_items.py --changed-since). Nothing is deleted, re-parented or moved backward.
 #
@@ -24,7 +28,7 @@ on:
         required: true
         type: string
   pull_request:
-    types: [opened, synchronize, reopened, closed]
+    types: [opened, synchronize, reopened, ready_for_review, closed]
     paths:
       - docs/requirements/**
       - docs/architecture/**
@@ -92,6 +96,21 @@ jobs:
           python-version: '3.12'
       - name: Validate the structure of the approved sections
         run: python3 .github/scripts/sync_jira_work_items.py --validate
+
+  approval:
+    # Not for drafts: a draft pull request cannot be merged, so the approval is checked when it is marked ready.
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    concurrency:
+      group: requirement-approval-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Changed sections must be fully approved
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}

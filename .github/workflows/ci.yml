@@ -6,6 +6,14 @@ name: CI
 
 on:
   pull_request:
+    # Documentation, agent skills and requirement-register changes do not alter any built artifact; they are
+    # checked by requirement-to-jira.yml. The release workflow still runs this workflow in full on every push to main.
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'agents/**'
+      - '.github/skills/**'
+      - '.github/agents/**'
   workflow_call:
 
 permissions:
