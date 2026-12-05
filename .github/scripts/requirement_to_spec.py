@@ -179,8 +179,12 @@ def main():
     existing = register.section_text(span) if span else None
     print(f"{key} -> {document_id} ({'revising' if span else 'new section'})")
     live = not args.dry_run
-    if live and io.git(root, "status", "--porcelain").strip():
-        fail("The working tree must be clean before the agent starts")
+    if live:
+        # Only the register is rewritten and committed (`git add <target>`); unrelated local changes
+        # (venv, caches, tool output) are neither touched nor committed, so they are not a reason to stop.
+        dirty = io.git(root, "status", "--porcelain", "--", str(requirements)).strip()
+        if dirty:
+            fail(f"{args.requirements} has uncommitted changes that the agent would overwrite or commit:\n{dirty}")
 
     architecture = (Path(root) / "docs" / "architecture" / f"{document_id}.md")
     section, notes = draft(root, key, issue, document_id, existing, architecture.read_text(encoding="utf-8") if architecture.is_file() else "", ticket_comments(jira, key))

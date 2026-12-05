@@ -25,11 +25,10 @@ def model():
     missing = [name for name in ("LLM_URL", "LLM_TOKEN", "LLM_MODEL") if not os.environ.get(name)]
     if missing:
         fail("Missing required environment variable(s): " + ", ".join(missing))
-    from openai import OpenAI
     from strands.models.openai import OpenAIModel
 
-    client = OpenAI(base_url=os.environ["LLM_URL"], api_key=os.environ["LLM_TOKEN"])
-    return OpenAIModel(client=client, model_id=os.environ["LLM_MODEL"])
+    # client_args lets Strands create its own async client (a sync OpenAI client cannot be awaited).
+    return OpenAIModel(client_args={"base_url": os.environ["LLM_URL"], "api_key": os.environ["LLM_TOKEN"]}, model_id=os.environ["LLM_MODEL"])
 
 
 class Workspace:

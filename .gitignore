@@ -60,3 +60,17 @@ simhub/engine/src/*.egg-info/
 
 # --- Python ---
 __pycache__/
+
+# Python virtual environments
+.venv/
+venv/
+**/pyvenv.cfg
+
+# Repo-root venv (created with `python -m venv .`); anchored so that
+# frontend/lib and other nested directories are not affected
+/bin/
+/lib/
+/lib64/
+/include/
+/share/
+/pip-selfcheck.json

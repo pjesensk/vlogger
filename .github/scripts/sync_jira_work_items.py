@@ -142,9 +142,11 @@ class Jira:
         missing = [name for name in required if not os.environ.get(name)]
         if missing:
             fail("Missing required environment variable(s): " + ", ".join(missing))
-        self.base_url = os.environ["JIRA_URL"].rstrip("/")
-        if not self.base_url.startswith("https://"):
-            fail("JIRA_URL must use HTTPS")
+        # The REST API lives at the site root; tolerate a pasted path such as /jira or /browse/KAN-4.
+        site = urllib.parse.urlsplit(os.environ["JIRA_URL"].strip())
+        if site.scheme != "https" or not site.netloc:
+            fail("JIRA_URL must be an https URL such as https://<site>.atlassian.net")
+        self.base_url = f"https://{site.netloc}"
         encoded = base64.b64encode(f"{os.environ['JIRA_EMAIL']}:{os.environ['JIRA_TOKEN']}".encode()).decode()
         self.headers = {"Accept": "application/json", "Authorization": "Basic " + encoded}
         self.project_key = os.environ["JIRA_PROJECT_KEY"]
@@ -155,10 +157,19 @@ class Jira:
         request = urllib.request.Request(self.base_url + "/rest/api/3" + path, data=data, headers=headers, method=method)
         try:
             with urllib.request.urlopen(request, timeout=30) as response:
-                return json.loads(response.read() or b"{}")
+                body = response.read()
+                try:
+                    return json.loads(body or b"{}")
+                except json.JSONDecodeError:
+                    snippet = body.decode(errors="replace")[:300]
+                    fail(f"Jira {method} {path} returned HTTP {response.status} from {response.geturl()} "
+                         f"with content type '{response.headers.get('Content-Type')}', not JSON. Check the JIRA_URL secret "
+                         f"(https://<site>.atlassian.net, no path) and the credentials. Body starts: {snippet!r}")
         except urllib.error.HTTPError as error:
             detail = error.read().decode(errors="replace")[:1000]
             fail(f"Jira {method} {path} failed with HTTP {error.code}: {detail}")
+        except urllib.error.URLError as error:
+            fail(f"Jira {method} {path} failed: {error.reason}")
 
 
 def jira_schema(jira):
@@ -184,12 +195,12 @@ def create_plan(document_id, requirement, schema, items, requirement_key=None):
     missing = [name for name in required if not os.environ.get(name)]
     if missing:
         fail("Missing required environment variable(s): " + ", ".join(missing))
-    from openai import OpenAI
     from strands import Agent
     from strands.models.openai import OpenAIModel
 
-    client = OpenAI(base_url=os.environ["LLM_URL"], api_key=os.environ["LLM_TOKEN"])
-    agent = Agent(model=OpenAIModel(client=client, model_id=os.environ["LLM_MODEL"]))
+    # client_args lets Strands create its own async client (a sync OpenAI client cannot be awaited).
+    model = OpenAIModel(client_args={"base_url": os.environ["LLM_URL"], "api_key": os.environ["LLM_TOKEN"]}, model_id=os.environ["LLM_MODEL"])
+    agent = Agent(model=model)
     if requirement_key:
         level_one = f"""(1) The business requirement already exists in Jira as {requirement_key}. Do NOT plan an issue for it; refer to it with the source ID REQUIREMENT_ID in links only."""
     else:
