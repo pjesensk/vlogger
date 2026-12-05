@@ -12,8 +12,7 @@ on:
       - 'docs/**'
       - '**/*.md'
       - 'agents/**'
-      - '.github/skills/**'
-      - '.github/agents/**'
+      - '.github/**'
   workflow_call:
 
 permissions:

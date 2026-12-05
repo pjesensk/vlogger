@@ -202,7 +202,7 @@ def create_plan(document_id, requirement, schema, items, requirement_key=None):
     model = OpenAIModel(client_args={"base_url": os.environ["LLM_URL"], "api_key": os.environ["LLM_TOKEN"]}, model_id=os.environ["LLM_MODEL"])
     agent = Agent(model=model)
     if requirement_key:
-        level_one = f"""(1) The business requirement already exists in Jira as {requirement_key}. Do NOT plan an issue for it; refer to it with the source ID REQUIREMENT_ID in links only."""
+        level_one = f"""(1) The business requirement already exists in Jira as {requirement_key}. Do NOT plan an issue for it; in links only, refer to it with the exact string "{document_id}" (the REQUIREMENT_ID value below), never with "{requirement_key}"."""
     else:
         level_one = """(1) Exactly one issue with role "requirement" and source_id equal to the REQUIREMENT_ID value below represents the business requirement itself; it has no parent."""
     prompt = """You are a Jira delivery-planning agent. Map the approved Markdown requirement (business input, specification, and proposed Feature/Story backlog) onto the Jira project metadata and return exactly one JSON object, with no Markdown or explanation. The Jira project metadata is authoritative: use only its issue-type IDs, creatable field IDs, and link-type IDs. Do not create, transition, delete, or modify Jira issues yourself. Do not write descriptions: the script renders every summary and description from the document itself.
@@ -210,7 +210,7 @@ def create_plan(document_id, requirement, schema, items, requirement_key=None):
 Return this schema:
 {"issues":[{"source_id":"stable ID from the document","role":"requirement|feature|story","summary":"...","issue_type_id":"...","labels":["..."],"fields":{},"parent_source_id":null}],"links":[{"source_id":"...","target_source_id":"...","link_type_id":"...","direction":"inward_to_outward"}]}
 
-Jira is the only tracker, so the plan has three levels. """ + level_one + """ (2) Exactly one issue with role "feature" (the Feature row of the batch table) with no parent, plus exactly one link whose source_id is the Feature and whose target_source_id is REQUIREMENT_ID, using a link type from the metadata (prefer one named like Relates or Implements). (3) Every other documented backlog item has role "story" and parent_source_id equal to the Feature source_id. List the requirement first (when planned), then the Feature, then the Stories. Use the ID in the first column of the batch table as the source_id of each Feature and Story.
+Jira is the only tracker, so the plan has three levels. """ + level_one + """ (2) Exactly one issue with role "feature" (the Feature row of the batch table) with no parent, plus exactly one link whose source_id is the Feature and whose target_source_id is REQUIREMENT_ID, using a link type from the metadata (prefer one named like Relates or Implements) and copying its "id" as a JSON string. (3) Every other documented backlog item has role "story" and parent_source_id equal to the Feature source_id. List the requirement first (when planned), then the Feature, then the Stories. Use the ID in the first column of the batch table as the source_id of each Feature and Story.
 
 Include each documented backlog item exactly once; map documented estimates, labels and priorities to supported fields; do not invent values; omit a field when schema does not support it. Never put summary, description, labels, parent, project, issuetype or status into fields. Add a link for each documented story-to-story dependency. The script applies the Delivery status column itself.
 
@@ -258,12 +258,23 @@ def validate_plan(plan, schema, document_id, items, requirement_key=None):
         if parent is not None and parent not in source_ids:
             fail(f"Plan must create parent {parent} before child {issue['source_id']}")
     known = source_ids | ({document_id} if requirement_key else set())
-    links = {link["id"] for link in schema["link_types"]}
+    links = {str(link["id"]): link.get("name", "") for link in schema["link_types"]}
+    aliases = {"REQUIREMENT_ID", requirement_key} - {None}
     for link in plan["links"]:
-        if set(link) != {"source_id", "target_source_id", "link_type_id", "direction"} or link["direction"] != "inward_to_outward":
-            fail("Every LLM-planned link must have supported source, target, type, and direction")
-        if link["source_id"] not in known or link["target_source_id"] not in known or link["link_type_id"] not in links:
-            fail("Plan link references an unknown item or Jira link type")
+        if not isinstance(link, dict) or set(link) != {"source_id", "target_source_id", "link_type_id", "direction"} or link["direction"] != "inward_to_outward":
+            fail(f"Every LLM-planned link must have supported source, target, type, and direction; got {link!r}")
+        # The model may name the existing business requirement by the placeholder or its Jira key instead of the
+        # document ID, and may return the numeric link type ID as a number. Both are unambiguous, so normalize them.
+        for side in ("source_id", "target_source_id"):
+            if link[side] in aliases:
+                link[side] = document_id
+        link["link_type_id"] = str(link["link_type_id"])
+        problems = [f"{side} {link[side]!r} is not a planned item{' or the requirement ' + repr(document_id) if requirement_key else ''}"
+                    for side in ("source_id", "target_source_id") if link[side] not in known]
+        if link["link_type_id"] not in links:
+            problems.append(f"link_type_id {link['link_type_id']!r} is not one of the Jira link types {sorted(links.items())}")
+        if problems:
+            fail("Plan link references an unknown item or Jira link type: " + "; ".join(problems) + f". Planned items: {sorted(source_ids)}")
     validate_hierarchy(plan, document_id, items, requirement_key)
     return source_ids
 
