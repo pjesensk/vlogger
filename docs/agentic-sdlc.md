@@ -16,12 +16,20 @@ The diagram source is `docs/agentic-sdlc-flow.mmd`.
 5. **Pull request.** The Business Owner runs *Requirement to Jira* with `action` = `draft` and the Jira requirement key. The `draft` job opens a pull request from `requirement/<key>-<slug>` that changes `docs/requirements/`. The Jira ticket is the source of truth: the agent revises the section to match it, asks no questions, and records any reading of an ambiguous ticket as an assumption or design gate inside the section. The PR description lists what changed. The Business Owner reviews the *Files changed* tab and either merges (approve) or closes the PR (reject); nobody ticks or types an approval. The `validate` job checks the structure of the register. `ci.yml` ignores PRs that change only documentation, agent skills or Markdown.
 6. **Merge = approval; sync.** The merge commit that last changed `docs/requirements/` is the approval evidence (author and date), so the synchronization checks no approvals and uses the current register on the default branch as it is. The `sync` job in `requirement-to-jira.yml` runs automatically on every push to the default branch that changes `docs/requirements/` (that is, the merge), and can be started manually any time: Actions → *Requirement to Jira* → *Run workflow* with `action` = `sync`. It logs the approving commit and runs `sync_jira_work_items.py` for every section. Each run cross-checks Jira and creates or updates the Feature and Stories; it is idempotent, never deletes or re-parents, and moves status only forward. Restrict who may merge to the Business Owner (branch protection or CODEOWNERS on `docs/requirements/`), because a merge to the default branch is the approval.
 
-7. **Implement a Story (3a).** Run the workflow `implement-story.yml` with a Jira Story key (skill `agents/skills/developer-story-to-implementation.md`, Copilot entry `.github/skills/developer-story-to-implementation/SKILL.md`, agent `.github/agents/developer.agent.md`). The script finds the Story in `docs/requirements/` through its `jira-sync-*` label, moves the issue to In Progress, runs one Strands developer agent per open acceptance criterion, then a gate fixer (at most five attempts) and a reviewer. It writes `docs/verification/<story-id>.json`, pushes `agent/<key>-<slug>`, opens a pull request to the default branch and dispatches step 8.
-8. **Verify the pull request (3b).** `verify-story.yml` runs on that dispatch and on later pushes to an `agent/*` pull request. The `test` job has no secrets: it re-runs the allowlisted checks and the component quality gates, checks the changed paths, and checks that the register changed only by ticks and the Story's status. The `report` job has the Jira token and never runs pull-request code. It ticks the passed criteria in the register and in Jira, comments on the pull request and the issue, and moves the issue forward: **Quality Gate** when criteria remain blocked, **Ready for Release** when all pass. A person reviews and merges; **Done** comes from the requirement sync after merge.
+7. **Implement a Story (3a).** Run the workflow `implement-story.yml` with a Jira Story key (skill `agents/skills/developer-story-to-implementation.md`, Copilot entry `.github/skills/developer-story-to-implementation/SKILL.md`, agent `.github/agents/developer.agent.md`).
+   - A Story that is Done, closed or Ready for Release is left alone.
+   - Otherwise the script finds the Story in `docs/requirements/` through its `jira-sync-*` label and moves the issue to In Progress. It then runs one Strands developer agent per open acceptance criterion, a gate fixer (at most five attempts) and a reviewer.
+   - It writes `docs/verification/<story-id>.json`, pushes `agent/<key>-<slug>` and creates the pull request to the default branch, or updates the existing one (see step 9).
+   - The issue moves to **Quality Gate** only when every criterion is implemented and tested, the gates pass, the reviewer approves and the pull request is published. Otherwise the pull request is a draft and the issue stays In Progress, with the blocked criteria listed on the pull request.
+8. **CI and Ready for Release (3b).** `ci.yml` runs on the pull request: component gates, image builds, Compose validation and, for `agent/*` branches, the `story` job, which re-runs the allowlisted checks recorded in the manifest and checks the changed paths and the register. CI always concludes, even for a documentation-only pull request, because Jira depends on its result. When CI completes, `story-status.yml` (`ci-result`, trigger `workflow_run`) moves the issue **Quality Gate → Ready for Release** if CI passed on the current head of the non-draft pull request of that key. If CI failed, nothing changes and the issue stays in Quality Gate. The job has the Jira token and never runs pull-request code.
+9. **Fix and re-run.** After a failed CI, run `implement-story.yml` again with the same key. The script finds the open pull request of the key (branch `agent/<key>-*`, `Jira-Issue: <key>` in the body), checks out its branch, merges the default branch into it, gives the agents the failed CI jobs and steps, and pushes to the same branch, so the same pull request is updated and CI runs again.
+10. **Merge = Done.** A person reviews and merges. `story-status.yml` (`merged`, trigger `pull_request_target`) moves the issue to **Done**. A merge while the issue is still below Quality Gate does not close it.
+
+The status path of a Story is therefore: To Do → In Progress (3a starts) → Quality Gate (pull request published) → Ready for Release (CI green) → Done (merged). Moves are forward only. The Jira workflow must offer the transitions to Quality Gate, Ready for Release and Done.
 
 ## Mandatory invariants
 
-JI-1 to JI-6 in `agents/skills/po-spec-to-jira-work-items.md` are the rules of this process: Jira is the only tracker; the batch table is the contract; the hierarchy is requirement ← Feature ← Stories; Delivery status is evidence-based; status moves forward only; re-runs are idempotent and non-destructive. The script enforces them; it has no unit tests yet (see `AI_CONTEXT.md`).
+JI-1 to JI-6 in `agents/skills/po-spec-to-jira-work-items.md` are the rules of this process: Jira is the only tracker; the batch table is the contract; the hierarchy is requirement ← Feature ← Stories; Delivery status is evidence-based; status moves forward only; re-runs are idempotent and non-destructive. The script enforces them; its unit tests are in `.github/scripts/test_*.py` and run in the `validate` job.
 
 ## What the synchronization does
 
@@ -56,18 +64,18 @@ A section with a structural problem (headings, batch table, item sections, an un
 | `JIRA_PROJECT_KEY` | Variable | Target project |
 | `LLM_URL`, `LLM_TOKEN` | Secrets | OpenAI-compatible endpoint for the planning agent |
 | `LLM_MODEL` | Variable | Model identifier |
-| `JIRA_*`, `LLM_*` | Same names | Also used by `implement-story.yml`; `verify-story.yml` uses only `JIRA_*`, and only in its `report` job |
+| `JIRA_*`, `LLM_*` | Same names | Also used by `implement-story.yml`; `story-status.yml` uses only `JIRA_*` |
 
 Never commit these values or print them in logs.
 
 ## Story implementation and verification (steps 3a and 3b)
 
-Additional configuration: the repository setting *Actions → Allow GitHub Actions to create and approve pull requests* must be on. Optional: replace `GH_TOKEN` in `implement-story.yml` with a GitHub App token so that `ci.yml` also runs on agent pull requests; with `GITHUB_TOKEN`, GitHub starts no other workflow for the pull request, which is why `implement-story.yml` dispatches `verify-story.yml` itself. The workflows use the statuses Backlog, In Progress, Quality Gate, Ready for Release and Done.
+Additional configuration: the repository setting *Actions → Allow GitHub Actions to create and approve pull requests* must be on. Optional but recommended: a secret `GH_TOKEN` (a GitHub App or personal access token) so that the push and the pull request start `ci.yml` as usual. Without it `implement-story.yml` uses `GITHUB_TOKEN`, which starts no other workflow, and therefore dispatches `ci.yml` on the agent branch itself (`workflow_dispatch`); `story-status.yml` accepts both kinds of run. Because `workflow_run` and `pull_request_target` read the workflow file from the default branch, `story-status.yml` takes effect only after it is merged. The Jira workflow must have the statuses and transitions In Progress, Quality Gate, Ready for Release and Done.
 
 Rules the scripts enforce:
 
 - Agents write only under `frontend/`, `backend/`, `simhub/`, `docs/` (not `docs/requirements/`, `docs/architecture/`, `docs/spec.md`, `docs/plan.md`, `docs/tasks.md`) and `README.md`. They never edit `.github/`, `agents/`, `quality-gates.sh`, analysis or gate configuration, image definitions, or `AGENTS.md`.
-- Agents report a criterion as `blocked`, with a reason, when it depends on an open design gate; they never settle a gate. Blocked criteria stay unticked and keep the issue in Quality Gate.
+- Agents report a criterion as `blocked`, with a reason, when it depends on an open design gate; they never settle a gate. Blocked criteria stay unticked, make the pull request a draft and keep the issue in In Progress.
 - Only the script ticks criteria, only for checks it re-ran successfully, and the verifier rejects any other register change.
 - Every check is an allowlisted command without shell syntax (`flutter test|analyze`, `./gradlew test`, `python -m pytest`). Agent and check subprocesses run without secret environment variables.
 - Jira moves are forward only and never skip validation of the Story's approvals.
@@ -78,7 +86,6 @@ Limits: an agent can write a weak test; the reviewer agent and the human pull-re
 
 ```bash
 python3 .github/scripts/sync_jira_work_items.py --validate        # approvals and batch table; no Jira or LLM access
-python3 -m unittest discover -s .github/scripts -p 'test_*.py'     # story automation; no network
 python3 .github/scripts/implement_story.py --story VL-12 --resolve-only   # reads Jira only (needs JIRA_* variables)
 ```
 

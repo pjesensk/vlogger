@@ -49,7 +49,8 @@ on:
       - docs/agentic-sdlc.md
       - .github/workflows/requirement-to-jira.yml
       - .github/workflows/implement-story.yml
-      - .github/workflows/verify-story.yml
+      - .github/workflows/story-status.yml
+      - .github/workflows/ci.yml
 
 permissions:
   contents: read

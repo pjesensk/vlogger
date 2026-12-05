@@ -1,13 +1,20 @@
 name: Implement Jira story
 
-# Step 3a. Takes a Jira Story key, moves it to In Progress, runs the Strands developer agents against the
-# approved requirement, architecture and source code, runs the quality gates, and opens a pull request to the
-# default branch. verify-story.yml (step 3b) then tests the pull request and reports to the PR and to Jira.
+# Step 3a. Takes a Jira Story key.
+#   - A Story that is already Done (or otherwise closed), or Ready for Release, is left alone.
+#   - Otherwise the issue moves to In Progress and the Strands developer agents implement the open acceptance criteria
+#     of the approved requirement, test them and run the quality gates.
+#   - When every criterion is implemented and tested, the issue moves to Quality Gate and a pull request from
+#     agent/<jira-key>-<slug> to the default branch is opened (a draft otherwise).
+#   - ci.yml then tests the pull request; story-status.yml moves the issue to Ready for Release when CI passes and to
+#     Done when the pull request is merged.
+#   - If CI fails, the issue stays in Quality Gate. Running this workflow again with the same key continues on the same
+#     branch, gives the agents the CI failure, and updates the same pull request.
 #
 # Repository secret: GH_TOKEN, a classic personal access token with the repo and workflow scopes. The job uses it so
-# that the agent pull request starts ci.yml. Without GH_TOKEN the job falls back to GITHUB_TOKEN, which needs
+# that pushes to the agent pull request start ci.yml. Without GH_TOKEN the job falls back to GITHUB_TOKEN, which needs
 # Actions > "Allow GitHub Actions to create and approve pull requests" and does not start other workflows; this
-# workflow then dispatches verify-story.yml itself.
+# workflow then dispatches ci.yml on the agent branch itself.
 
 on:
   workflow_dispatch:
@@ -39,12 +46,14 @@ jobs:
       LLM_TOKEN: ${{ secrets.LLM_TOKEN }}
       LLM_MODEL: ${{ vars.LLM_MODEL }}
       GH_TOKEN: ${{ secrets.GH_TOKEN || github.token }}
+      STORY_DISPATCH_CI: ${{ secrets.GH_TOKEN == '' }}
       STORY_KEY: ${{ inputs.story_key }}
       BASE_BRANCH: ${{ github.event.repository.default_branch }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:

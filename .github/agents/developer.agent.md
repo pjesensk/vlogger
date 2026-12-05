@@ -13,4 +13,4 @@ Boundaries:
 - Never decide an open design gate; mark the criterion blocked and say which gate. Make no OEM-mapping, ISO 26262, or ASIL claim.
 - Keep the frontend capturing, displaying, and storing locally when synchronization, backend, or model services are unavailable.
 - Run `./quality-gates.sh <component>` before the pull request; never weaken a gate. At most five fix attempts per gate, then report.
-- Do not move Jira issues by hand. The workflows do it (In Progress on start, Quality Gate and Ready for Release on verification, Done through the requirement sync on merge).
+- Do not move Jira issues by hand. The workflows do it: In Progress on start, Quality Gate when the pull request is published complete, Ready for Release when CI passes, Done on merge.

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Step 3b: verify an agent pull request and report to the PR and to Jira.
+"""Step 3b: test an agent pull request in CI and move its Jira issue on when CI has decided.
 
-`test` runs in a job WITHOUT Jira or LLM credentials: it checks the path policy against the base branch,
-validates docs/verification/<story>.json, runs every allowlisted check and the quality gates of the changed
-components, and writes results.json. `report` runs in a separate job that holds the Jira token and never
-executes pull-request code: it derives the verdict, comments on the PR and the Jira issue, ticks the passed
-criteria on the issue, sets a commit status and moves the issue forward (Quality Gate, Ready for Release).
+`test` runs inside ci.yml WITHOUT Jira, LLM or write credentials. It checks the path policy against the base branch,
+validates docs/verification/<story>.json, re-runs every allowlisted check and exits non-zero when any of it fails, so a
+broken Story fails CI. `ci-result` and `merged` run in story-status.yml on a checkout of the default branch and never
+execute pull-request code: after a CI run on an agent branch completes, `ci-result` moves the issue from Quality Gate
+to Ready for Release when CI passed on the current head of the ready pull request (a failure leaves the issue where it
+is); after the pull request is merged, `merged` moves the issue to Done. Both only ever move an issue forward.
 """
 from __future__ import annotations
 
@@ -17,12 +18,12 @@ import sys
 from pathlib import Path
 
 import story_common as common
+import story_flow as flow
 import story_io as io
 import story_policy as policy
 from sync_jira_work_items import Jira, fail
 
-MARKER = "<!-- story-verification -->"
-CONTEXT = "story-verification"
+MARKER = "<!-- story-status -->"
 
 
 def changed_files(root, base_sha):
@@ -120,11 +121,16 @@ def test(args):
         for entry in manifest["acceptance"]:
             checks = [policy.run_check(root, check) for check in entry.get("checks", [])] if entry["status"] == "implemented" else []
             criteria.append({"id": entry["id"], "text": texts[entry["id"]], "status": entry["status"], "reason": entry.get("reason", ""), "checks": checks})
-    gates = run_gates(root, policy.changed_components(files))
+    gates = {} if args.no_gates else run_gates(root, policy.changed_components(files))
     results = {"story": story_id, "jira": manifest.get("jira"), "head_sha": args.head_sha, "criteria": criteria, "gates": gates,
                "errors": errors, "newly_ticked": ticked, "all_ticked": all(c.checked for c in head_criteria)}
-    Path(args.output).write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps(verdicts(results), indent=2))
+    verdict = verdicts(results)
+    if args.output:
+        Path(args.output).write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    print(comment_body(results, verdict, io.run_url()))
+    if not verdict["ok"]:
+        reasons = verdict["problems"] + [f"failed criteria {verdict['failed']}"] * bool(verdict["failed"]) + ["a quality gate failed"] * (not verdict["gates_ok"])
+        fail("Story verification failed: " + "; ".join(reasons))
 
 
 def comment_body(results, verdict, url):
@@ -136,42 +142,58 @@ def comment_body(results, verdict, url):
     gates = "\n".join(f"- `{name}`: {'passed' if g['exit_code'] == 0 else 'FAILED'}" for name, g in results["gates"].items()) or "- no component changed"
     problems = "\n".join(f"- {p}" for p in verdict["problems"]) or "- none"
     outcome = "all criteria verified" if verdict["complete"] else "verification passed with blocked criteria" if verdict["ok"] else "verification FAILED"
-    return (f"{MARKER}\n### Story verification: {outcome}\nCommit `{results['head_sha'][:10]}` · [run]({url})\n\n"
+    return (f"### Story verification: {outcome}\nCommit `{results['head_sha'][:10]}` · [run]({url})\n\n"
             f"| Criterion | Result | Text | Evidence |\n| --- | --- | --- | --- |\n" + "\n".join(rows) + f"\n\n**Quality gates**\n{gates}\n\n**Problems**\n{problems}")
 
 
-def report(args):
-    """Run in the credentialed job on a checkout of the default branch; never executes pull-request code."""
-    results = json.loads(Path(args.results).read_text(encoding="utf-8"))
-    github = io.GitHub()
-    pull = github.request("GET", f"/pulls/{args.pr}")
-    if pull["head"]["sha"] != results["head_sha"]:
-        fail("The pull request changed after verification; the result is stale and is not reported")
-    jira = Jira()
-    key = common.issue_key(results["jira"] or "", jira.project_key)
+def story_issue(jira, key, requirements):
+    """The Story (from the register on the default branch) that the Jira issue maps to."""
     labels = jira.request("GET", f"/issue/{key}?fields=labels")["fields"].get("labels", [])
-    story = common.resolve_story(Path(args.requirements), labels)
-    if story.story_id != results["story"]:
-        fail(f"{key} belongs to {story.story_id}, not {results['story']}; refusing to report")
-    verdict = verdicts(results)
-    url = io.run_url()
-    body = comment_body(results, verdict, url)
-    existing = next((c for c in github.request("GET", f"/issues/{args.pr}/comments?per_page=100") if MARKER in c["body"]), None)
-    if existing:
-        github.request("PATCH", f"/issues/comments/{existing['id']}", {"body": body})
+    return common.resolve_story(Path(requirements), labels)
+
+
+def ci_result(args):
+    """After a CI run on an agent branch: Quality Gate -> Ready for Release on success; otherwise the issue stays."""
+    key = io.agent_branch_key(args.branch)
+    if not key:
+        print(f"{args.branch} is not an agent branch; nothing to do")
+        return
+    github, jira = io.GitHub(), Jira()
+    status, _ = io.jira_status(jira, key)
+    pull = io.pull_for_branch(github, args.branch)
+    action, message = flow.ci_transition(key, status, args.conclusion, pull, args.head_sha)
+    print(f"{key} ({status}): {action}: {message}")
+    if action == flow.IGNORE:
+        return
+    note = f"CI {args.conclusion} on {pull['html_url']} ({args.head_sha[:10]}): {message}. Run: {args.run_url}"
+    io.jira_comment(jira, key, note)
+    if action == flow.READY_FOR_RELEASE:
+        io.move_to(jira, key, io.READY_FOR_RELEASE)
+        io.upsert_comment(github, pull["number"], MARKER, f"{MARKER}\n### {key}: Ready for Release\nCI passed on `{args.head_sha[:10]}`. Merging this pull request moves {key} to Done.")
     else:
-        github.request("POST", f"/issues/{args.pr}/comments", {"body": body})
-    github.request("POST", f"/statuses/{results['head_sha']}", {"state": "success" if verdict["ok"] else "failure", "context": CONTEXT, "target_url": url,
-                   "description": ("All criteria verified" if verdict["complete"] else "Verified with blocked criteria" if verdict["ok"] else "Verification failed")})
-    texts = [c["text"] for c in results["criteria"] if c["id"] in verdict["passed"]]
-    ticked = io.tick_jira_criteria(jira, key, texts) if verdict["ok"] else 0
-    io.jira_comment(jira, key, f"Verification of {pull['html_url']}: passed {verdict['passed'] or 'none'}, failed {verdict['failed'] or 'none'}, blocked {verdict['blocked'] or 'none'}; "
-                    f"{ticked} checklist item(s) ticked on the issue. Details: {url}")
-    if verdict["ok"]:
-        io.move_to(jira, key, io.READY_FOR_RELEASE if verdict["complete"] else io.QUALITY_GATE)
-    if not verdict["ok"]:
-        reasons = verdict["problems"] + [f"failed criteria {verdict['failed']}"] * bool(verdict["failed"]) + ["a quality gate failed"] * (not verdict["gates_ok"])
-        fail("Verification failed: " + "; ".join(reasons))
+        io.upsert_comment(github, pull["number"], MARKER, f"{MARKER}\n### {key}: {status}\n{message}.")
+
+
+def merged(args):
+    """After an agent pull request closed: when it was merged, tick the verified criteria on the issue and move it to Done."""
+    github, jira = io.GitHub(), Jira()
+    pull = github.request("GET", f"/pulls/{args.pr}")
+    key = io.agent_branch_key(pull["head"]["ref"])
+    if not key:
+        print(f"{pull['head']['ref']} is not an agent branch; nothing to do")
+        return
+    status, _ = io.jira_status(jira, key)
+    move, message = flow.merge_transition(key, status, pull)
+    print(f"{key} ({status}): {message}")
+    if not move:
+        io.jira_comment(jira, key, f"Pull request {pull['html_url']}: {message}.")
+        return
+    story = story_issue(jira, key, args.requirements)
+    lines = story.path.read_text(encoding="utf-8").split("\n")
+    texts = [c.text for c in common.acceptance_criteria(lines, story.story_id) if c.checked]
+    ticked = io.tick_jira_criteria(jira, key, texts)
+    io.jira_comment(jira, key, f"Pull request {pull['html_url']} was merged; {ticked} checklist item(s) ticked. Run: {io.run_url()}")
+    io.move_to(jira, key, io.DONE)
 
 
 def main():
@@ -182,13 +204,18 @@ def main():
     t.add_argument("--requirements", default="docs/requirements")
     t.add_argument("--base-sha", required=True)
     t.add_argument("--head-sha", required=True)
-    t.add_argument("--output", default="results.json")
-    r = sub.add_parser("report")
-    r.add_argument("--results", required=True)
-    r.add_argument("--pr", required=True)
-    r.add_argument("--requirements", default="docs/requirements")
+    t.add_argument("--output", default="", help="optional results.json")
+    t.add_argument("--no-gates", action="store_true", help="skip ./quality-gates.sh (ci.yml runs the gates in its own jobs)")
+    c = sub.add_parser("ci-result")
+    c.add_argument("--branch", required=True)
+    c.add_argument("--head-sha", required=True)
+    c.add_argument("--conclusion", required=True)
+    c.add_argument("--run-url", default="(unknown run)")
+    m = sub.add_parser("merged")
+    m.add_argument("--pr", required=True)
+    m.add_argument("--requirements", default="docs/requirements")
     args = parser.parse_args()
-    test(args) if args.command == "test" else report(args)
+    {"test": test, "ci-result": ci_result, "merged": merged}[args.command](args)
 
 
 if __name__ == "__main__":

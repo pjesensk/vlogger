@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Step 3a: implement one Jira Story with AWS Strands agents and open a pull request.
+"""Step 3a: implement one Jira Story with AWS Strands agents and open or update its pull request.
 
-Flow: resolve the Story (Jira label -> approved requirement) -> In Progress -> one developer agent per open
-acceptance criterion -> quality gates with a fixer agent -> read-only reviewer -> verification manifest and
-criteria bookkeeping -> branch, push, pull request, verification dispatch. Agents only edit files and
-propose checks; this script runs every check itself and is the only code that writes to Jira, git and GitHub.
+Flow: read the Jira status (a closed Story, or one Ready for Release, is left alone) -> resolve the Story (Jira label ->
+approved requirement) -> In Progress -> one developer agent per open acceptance criterion -> quality gates with a fixer
+agent -> read-only reviewer -> verification manifest and criteria bookkeeping -> commit -> Quality Gate (only when every
+criterion is implemented and tested and the gates pass) -> push and pull request to the default branch. A re-run with the
+same key continues on the branch of the Story's open pull request, updates that pull request, and keeps the earlier CI
+failure in the agents' context. Agents only edit files and propose checks; this script runs every check itself and is the
+only code that writes to Jira, git and GitHub. ci.yml tests the pull request; story-status.yml moves the issue on.
 """
 from __future__ import annotations
 
@@ -18,6 +21,7 @@ from pathlib import Path
 
 import story_agents as agents
 import story_common as common
+import story_flow as flow
 import story_io as io
 import story_policy as policy
 from sync_jira_work_items import Jira, fail
@@ -28,9 +32,21 @@ DIFF_LIMIT = 60_000
 REPORT_KEYS = ("id", "status", "summary")
 
 
-def changed_paths(root):
-    lines = io.git(root, "status", "--porcelain", "-uall").split("\n")
-    return sorted({line[3:].split(" -> ")[-1].strip('"') for line in lines if line.strip()})
+def merge_base(root, base):
+    return io.git(root, "merge-base", f"origin/{base}", "HEAD").strip()
+
+
+def changed_paths(root, base):
+    """Every file the pull request would change against the default branch, including untracked files."""
+    tracked = io.git(root, "diff", "--name-only", "--no-renames", merge_base(root, base)).split("\n")
+    untracked = io.git(root, "ls-files", "--others", "--exclude-standard").split("\n")
+    return sorted({path for path in tracked + untracked if path})
+
+
+def remit_violations(root, base, story):
+    """Changed files an agent must not touch; the Story's own register file and manifest are written by this script."""
+    allowed = {story.path.resolve().relative_to(Path(root).resolve()).as_posix(), f"{policy.MANIFEST_DIR}/{story.story_id}.json"}
+    return [v for v in (None if path in allowed else policy.path_violation(path) for path in changed_paths(root, base)) if v]
 
 
 def run_gate(root, component):
@@ -68,10 +84,10 @@ def develop(root, workspace, skill_text, context, criterion):
     return report
 
 
-def pass_gates(root, workspace, skill_text, context):
+def pass_gates(root, base, workspace, skill_text, context):
     """Run the gates of every changed component; a fixer agent repairs failures. Returns (passed, results)."""
     results = {}
-    for component in policy.changed_components(changed_paths(root)):
+    for component in policy.changed_components(changed_paths(root, base)):
         fixer = None
         for round_number in range(MAX_FIX_ROUNDS + 1):
             code, tail = run_gate(root, component)
@@ -84,9 +100,9 @@ def pass_gates(root, workspace, skill_text, context):
     return all(r["exit_code"] == 0 for r in results.values()), results
 
 
-def review(root, skill_text):
+def review(root, base, skill_text):
     io.git(root, "add", "-A")
-    diff = io.git(root, "diff", "--cached")[:DIFF_LIMIT]
+    diff = io.git(root, "diff", "--cached", merge_base(root, base))[:DIFF_LIMIT]
     reviewer = agents.new_agent(skill_text, agents.sandbox_tools(agents.Workspace(root), write=False))
     prompt = 'Review this diff against the safety and quality rules. Reply with only JSON: {"verdict": "approve"|"concerns", "findings": ["..."]}.\n\n' + diff
     return agents.ask_json(reviewer, prompt, ("verdict", "findings"))
@@ -111,31 +127,61 @@ def write_manifest(root, story, key, criteria, reports):
     return manifest
 
 
-def record_progress(story, criteria, reports, url):
-    """Tick the implemented criteria; the batch row becomes Done only when every criterion is implemented."""
+def record_progress(story, reports, url, done):
+    """Tick the implemented criteria; the batch row becomes Done only when `done` (Story complete, gates green, review approved)."""
     implemented = {r["id"] for r in reports if r["status"] == "implemented"}
-    done = all(c.checked or c.id in implemented for c in criteria)
     text = story.path.read_text(encoding="utf-8")
     note = f"Implemented by agent run {url}; pending verification on the pull request."
     story.path.write_text(common.apply_verification(text, story.story_id, implemented, done, note), encoding="utf-8")
-    return done
 
 
-def pull_request_body(key, story, reports, gates, review_report, url):
+def pull_request_body(key, story, reports, gates, review_report, url, complete):
     rows = "\n".join(f"| {r['id']} | {r['status']} | {str(r.get('summary') or r.get('reason', '')).replace('|', '/')[:200]} |" for r in reports)
     gate_rows = "\n".join(f"- `{name}`: {'passed' if g['exit_code'] == 0 else 'FAILED'} after {g['rounds']} fix round(s)" for name, g in gates.items()) or "- no component changed"
     findings = "\n".join(f"- {finding}" for finding in review_report["findings"]) or "- none"
-    return (f"Jira-Issue: {key}\nStory: {story.story_id} ({story.document_id})\nAgent run: {url}\n\n## Acceptance criteria\n"
+    state = (f"Every acceptance criterion is implemented and tested, so {key} is in Quality Gate. `ci.yml` tests this pull request; when it passes, "
+             f"{key} moves to Ready for Release, and merging moves it to Done." if complete else
+             f"This is a draft: not every criterion is implemented and tested, or a gate or the review did not pass. {key} stays below Quality Gate and a merge "
+             "would not close it.")
+    return (f"Jira-Issue: {key}\nStory: {story.story_id} ({story.document_id})\nAgent run: {url}\n\n{state}\n\n## Acceptance criteria\n"
             f"| Criterion | Status | Summary |\n| --- | --- | --- |\n{rows}\n\n## Quality gates\n{gate_rows}\n\n"
-            f"## Agent review ({review_report['verdict']})\n{findings}\n\nGenerated by the story-implementation agents. Verification runs "
-            f"separately (`verify-story.yml`) and reports on this PR and on {key}. Review before merging; merging moves the Story to Done through the requirements sync.")
+            f"## Agent review ({review_report['verdict']})\n{findings}\n\nGenerated by the story-implementation agents. If CI fails, run `Implement Jira story` "
+            f"again with {key}: it updates this pull request.")
 
 
-def publish(root, base, branch, title, body, draft, github):
-    io.git(root, "push", "origin", f"HEAD:refs/heads/{branch}", env=io.git_auth_env(os.environ["GH_TOKEN"]))
-    pull = github.request("POST", "/pulls", {"title": title, "head": branch, "base": base, "body": body, "draft": draft})
-    github.request("POST", f"/issues/{pull['number']}/labels", {"labels": ["agent-generated"]})
-    github.request("POST", "/actions/workflows/verify-story.yml/dispatches", {"ref": base, "inputs": {"pr_number": str(pull["number"])}})
+def prepare_branch(root, base, key, summary, story, github):
+    """Check out the branch of the Story's open pull request (updated with the default branch), or a new branch.
+
+    Returns (branch, existing pull request or None). The register file and manifest are reset to the default branch,
+    because progress is recorded again on every run from the criteria that are still open there.
+    """
+    existing = io.open_agent_pull(github, key, base) if github else None
+    if existing:
+        branch = existing["head"]["ref"]
+        io.git(root, "fetch", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}", env=io.git_auth_env(os.environ["GH_TOKEN"]))
+        io.git(root, "checkout", "-B", branch, f"origin/{branch}")
+        io.git(root, *io.BOT, "merge", "--no-edit", f"origin/{base}")
+        relative = story.path.resolve().relative_to(Path(root).resolve()).as_posix()
+        io.git(root, "checkout", f"origin/{base}", "--", relative)
+        (Path(root) / policy.MANIFEST_DIR / f"{story.story_id}.json").unlink(missing_ok=True)
+    else:
+        branch = f"agent/{key.lower()}-{slug(summary)}"
+        io.git(root, "checkout", "-b", branch)
+    return branch, existing
+
+
+def publish(root, base, branch, title, body, ready, existing, github, dispatch_ci):
+    """Push the branch, then create the pull request or update the existing one and set its draft state."""
+    io.git(root, "push", *([] if existing else ["--force"]), "origin", f"HEAD:refs/heads/{branch}", env=io.git_auth_env(os.environ["GH_TOKEN"]))
+    if existing:
+        pull = github.request("PATCH", f"/pulls/{existing['number']}", {"title": title, "body": body})
+        io.set_draft(github, pull, draft=not ready)
+    else:
+        pull = github.request("POST", "/pulls", {"title": title, "head": branch, "base": base, "body": body, "draft": not ready})
+        github.request("POST", f"/issues/{pull['number']}/labels", {"labels": ["agent-generated"]})
+    if dispatch_ci:
+        # Pushes made with GITHUB_TOKEN start no workflow, so ci.yml is started explicitly on the branch.
+        github.request("POST", "/actions/workflows/ci.yml/dispatches", {"ref": branch})
     return pull
 
 
@@ -162,26 +208,34 @@ def main():
 
     jira = Jira()
     key = common.issue_key(args.story, jira.project_key)
-    issue = jira.request("GET", f"/issue/{key}?fields=summary,labels")["fields"]
+    issue = jira.request("GET", f"/issue/{key}?fields=summary,labels,status")["fields"]
+    status_name, category = issue["status"]["name"], (issue["status"].get("statusCategory") or {}).get("key", "")
+    refusal = flow.implementation_refusal(status_name, category)
+    if refusal:
+        print(f"{key} is {status_name}: {refusal}. Nothing to do.")
+        return
     story = common.resolve_story(Path(root) / args.requirements, issue.get("labels", []))
     criteria = common.acceptance_criteria(story.path.read_text(encoding="utf-8").split("\n"), story.story_id)
     open_criteria = [c for c in criteria if not c.checked]
-    print(f"{key} -> {story.story_id} ({story.document_id}, {story.status}); open criteria: {[c.id for c in open_criteria]}")
+    print(f"{key} ({status_name}) -> {story.story_id} ({story.document_id}, {story.status}); open criteria: {[c.id for c in open_criteria]}")
     if args.resolve_only:
         return
     if story.status == "Done" or not open_criteria:
-        fail(f"{story.story_id} has no open acceptance criteria; nothing to implement")
+        print(f"{story.story_id} has no open acceptance criteria on {args.base}; nothing to implement.")
+        return
     if io.git(root, "status", "--porcelain").strip():
         fail("The working tree must be clean before the agents start")
 
     url = io.run_url()
     live = not args.dry_run
+    github = io.GitHub() if live else None
     if live:
         io.move_to(jira, key, io.IN_PROGRESS)
-        io.jira_comment(jira, key, f"Implementation agents started for {story.story_id}: {len(open_criteria)} open criteria. Run: {url}")
-
-    branch = f"agent/{key.lower()}-{slug(issue['summary'])}"
-    io.git(root, "checkout", "-b", branch)
+    branch, existing = prepare_branch(root, args.base, key, issue["summary"], story, github)
+    ci_failure = io.ci_failures(github, existing["head"]["sha"]) if existing else ""
+    if live:
+        again = f" on pull request {existing['html_url']}" if existing else ""
+        io.jira_comment(jira, key, f"Implementation agents started for {story.story_id}{again}: {len(open_criteria)} open criteria. Run: {url}")
     workspace = agents.Workspace(root)
     developer, reviewer = agents.skill(root, "developer-story-to-implementation"), agents.skill(root, "code-review-safety")
     story_info = {"key": key, "summary": issue["summary"], "document_id": story.document_id, "story_id": story.story_id}
@@ -190,7 +244,7 @@ def main():
     reports = []
     for criterion in open_criteria:
         print(f"Developer agent: {criterion.id}")
-        context = agents.context_block(story_info, markdown, architecture, [{k: r.get(k) for k in ("id", "status", "summary")} for r in reports])
+        context = agents.context_block(story_info, markdown, architecture, [{k: r.get(k) for k in ("id", "status", "summary")} for r in reports], ci_failure)
         reports.append(develop(root, workspace, developer, context, criterion))
         print(f"  -> {reports[-1]['status']}: {reports[-1].get('summary') or reports[-1].get('reason', '')}")
     if not any(r["status"] == "implemented" for r in reports):
@@ -199,29 +253,38 @@ def main():
             io.jira_comment(jira, key, f"No criterion could be implemented automatically. {reasons} Run: {url}")
         fail("No acceptance criterion was implemented; no pull request is opened")
 
-    violations = [v for v in (policy.path_violation(p) for p in changed_paths(root)) if v]
+    violations = remit_violations(root, args.base, story)
     if violations:
         fail("Agents changed files outside their remit: " + "; ".join(violations))
-    passed, gates = pass_gates(root, workspace, developer, agents.context_block(story_info, markdown, architecture, []))
-    done = record_progress(story, criteria, reports, url)
+    passed, gates = pass_gates(root, args.base, workspace, developer, agents.context_block(story_info, markdown, architecture, [], ci_failure))
     write_manifest(root, story, key, open_criteria, reports)
-    violations = [v for v in (policy.path_violation(p) for p in changed_paths(root)) if v]
+    violations = remit_violations(root, args.base, story)
     if violations:
         fail("Agents or gates left files outside their remit: " + "; ".join(violations))
-    review_report = review(root, reviewer)
-    body = pull_request_body(key, story, reports, gates, review_report, url)
-    blocked = [r for r in reports if r["status"] != "implemented"]
+    review_report = review(root, args.base, reviewer)
+    # Quality Gate means: every criterion implemented and tested (checks re-run above), gates green, review approved.
+    complete = flow.ready_for_quality_gate(criteria, reports, passed) and review_report["verdict"] == "approve"
+    record_progress(story, reports, url, complete)
+    body = pull_request_body(key, story, reports, gates, review_report, url, complete)
     print(body)
     if not live:
         print("Dry run: stopping before commit, push and pull request.")
         return
 
     io.git(root, "add", "-A")
-    io.git(root, *io.BOT, "commit", "-m", f"feat({story.story_id.lower()}): {issue['summary']}\n\nJira-Issue: {key}")
-    pull = publish(root, args.base, branch, f"[{key}] {issue['summary']}", body, draft=bool(blocked) or not passed or review_report["verdict"] != "approve", github=io.GitHub())
-    status = "all criteria implemented" if done else f"{len(blocked)} criteria blocked"
-    io.jira_comment(jira, key, f"Pull request opened: {pull['html_url']} ({status}; gates {'passed' if passed else 'FAILED'}). Verification starts automatically.")
-    print(f"Opened PR #{pull['number']}: {pull['html_url']}")
+    committed = bool(io.git(root, "status", "--porcelain").strip())
+    if committed:
+        io.git(root, *io.BOT, "commit", "-m", f"feat({story.story_id.lower()}): {issue['summary']}\n\nJira-Issue: {key}")
+    # Without a new commit (or with GITHUB_TOKEN) no pull_request event starts ci.yml, so it is dispatched.
+    dispatch_ci = os.environ.get("STORY_DISPATCH_CI") == "true" or not committed
+    pull = publish(root, args.base, branch, f"[{key}] {issue['summary']}", body, complete, existing, github, dispatch_ci)
+    if complete:
+        io.move_to(jira, key, io.QUALITY_GATE)
+    blocked = [r for r in reports if r["status"] != "implemented"]
+    outcome = ("every criterion implemented; the issue is in Quality Gate until CI passes" if complete else
+               f"{len(blocked)} criteria blocked" if blocked else "gates or review did not pass; draft")
+    io.jira_comment(jira, key, f"Pull request {'updated' if existing else 'opened'}: {pull['html_url']} ({outcome}; gates {'passed' if passed else 'FAILED'}). Run: {url}")
+    print(f"{'Updated' if existing else 'Opened'} PR #{pull['number']}: {pull['html_url']}")
 
 
 if __name__ == "__main__":

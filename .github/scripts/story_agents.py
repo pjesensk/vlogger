@@ -196,10 +196,11 @@ def skill(root, name):
     return (Path(root) / "agents" / "skills" / f"{name}.md").read_text(encoding="utf-8")
 
 
-def context_block(story, story_markdown, architecture, prior):
+def context_block(story, story_markdown, architecture, prior, ci_failure=""):
     return "\n\n".join([
         f"JIRA ISSUE: {story['key']} ({story['summary']})",
         f"REQUIREMENT {story['document_id']}, STORY {story['story_id']} (source of truth):\n{story_markdown}",
         "SOLUTION ARCHITECTURE:\n" + (architecture or "none approved yet; follow docs/plan.md"),
         "REPORTS FROM CRITERIA ALREADY HANDLED IN THIS RUN:\n" + (json.dumps(prior, indent=2) if prior else "none"),
+        "THE BRANCH ALREADY HOLDS EARLIER WORK. CI FAILED ON IT; FIX THE ROOT CAUSE:\n" + ci_failure if ci_failure else "FIRST ATTEMPT OR CI NOT FAILED: no earlier CI failure.",
     ])

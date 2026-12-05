@@ -13,11 +13,14 @@ import urllib.request
 from story_common import fail
 
 # Jira statuses of the VLogger task workflow, ordered. The automation only moves an issue forward (JI-5):
-# In Progress when work starts, Quality Gate while a PR is verified, Ready for Release when every
-# criterion passed. Done is reached by sync_jira_work_items.py when the requirement change merges.
+#   In Progress        implement-story.yml started working on the Story
+#   Quality Gate       implement-story.yml implemented and tested every criterion; the pull request is open
+#   Ready for Release  ci.yml passed on the current head of that pull request (story-status.yml)
+#   Done               the pull request was merged (story-status.yml; the requirement sync agrees)
 STATUS_RANK = {"empty": 0, "backlog": 0, "to do": 0, "in progress": 1, "quality gate": 2, "ready for release": 3, "done": 4}
-IN_PROGRESS, QUALITY_GATE, READY_FOR_RELEASE = "In Progress", "Quality Gate", "Ready for Release"
+IN_PROGRESS, QUALITY_GATE, READY_FOR_RELEASE, DONE = "In Progress", "Quality Gate", "Ready for Release", "Done"
 BOT = ("-c", "user.name=vlogger-story-agent", "-c", "user.email=vlogger-story-agent@users.noreply.github.com")
+AGENT_BRANCH = re.compile(r"agent/([a-z][a-z0-9]+-\d+)-[a-z0-9-]*")
 
 
 def git(root, *args, env=None, check=True):
@@ -58,6 +61,82 @@ class GitHub:
                 return json.loads(response.read() or b"{}")
         except urllib.error.HTTPError as error:
             fail(f"GitHub {method} {path} failed with HTTP {error.code}: {error.read().decode(errors='replace')[:500]}")
+
+    def graphql(self, query, variables):
+        """GitHub GraphQL call; the REST API cannot change the draft state of a pull request."""
+        url = os.environ.get("GITHUB_GRAPHQL_URL", f"{self.api}/graphql")
+        headers = {"Authorization": "Bearer " + self.token, "Content-Type": "application/json"}
+        request = urllib.request.Request(url, data=json.dumps({"query": query, "variables": variables}).encode(), headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                result = json.loads(response.read() or b"{}")
+        except urllib.error.HTTPError as error:
+            fail(f"GitHub GraphQL failed with HTTP {error.code}: {error.read().decode(errors='replace')[:500]}")
+        if result.get("errors"):
+            fail(f"GitHub GraphQL failed: {json.dumps(result['errors'])[:500]}")
+        return result.get("data", {})
+
+
+def agent_branch_key(ref):
+    """Jira key encoded in an agent branch name (`agent/kan-12-some-slug` -> `KAN-12`), or None."""
+    match = AGENT_BRANCH.fullmatch(ref or "")
+    return match.group(1).upper() if match else None
+
+
+def open_agent_pull(github, key, base):
+    """The open pull request from this repository's `agent/<key>-*` branch to `base`, or None (a re-run updates it)."""
+    pulls = github.request("GET", f"/pulls?state=open&per_page=100&base={base}")
+    mine = [p for p in pulls if agent_branch_key(p["head"]["ref"]) == key and (p["head"].get("repo") or {}).get("full_name") == github.repo]
+    if len(mine) > 1:
+        fail(f"{key} has {len(mine)} open agent pull requests ({', '.join(str(p['number']) for p in mine)}); close all but one")
+    return mine[0] if mine else None
+
+
+def pull_for_branch(github, branch):
+    """The open pull request whose head is `branch` in this repository, or None."""
+    owner = github.repo.split("/")[0]
+    pulls = github.request("GET", f"/pulls?state=open&head={owner}:{branch}")
+    return pulls[0] if pulls else None
+
+
+def upsert_comment(github, number, marker, body):
+    """Create or replace the pull-request comment that carries `marker`."""
+    existing = next((c for c in github.request("GET", f"/issues/{number}/comments?per_page=100") if marker in c["body"]), None)
+    if existing:
+        github.request("PATCH", f"/issues/comments/{existing['id']}", {"body": body})
+    else:
+        github.request("POST", f"/issues/{number}/comments", {"body": body})
+
+
+def ci_failures(github, head_sha, workflow="ci.yml"):
+    """Short description of the failed jobs and steps of the latest CI run for `head_sha`, or "" when it did not fail."""
+    runs = github.request("GET", f"/actions/workflows/{workflow}/runs?head_sha={head_sha}&per_page=10").get("workflow_runs", [])
+    completed = [run for run in runs if run.get("status") == "completed"]
+    if not completed or completed[0].get("conclusion") == "success":
+        return ""
+    run = completed[0]
+    jobs = github.request("GET", f"/actions/runs/{run['id']}/jobs?per_page=100").get("jobs", [])
+    lines = [f"CI run {run['html_url']} concluded {run.get('conclusion')}."]
+    for job in jobs:
+        if job.get("conclusion") not in ("failure", "timed_out", "cancelled"):
+            continue
+        steps = [step["name"] for step in job.get("steps", []) if step.get("conclusion") == "failure"]
+        lines.append(f"- job '{job['name']}' {job['conclusion']}" + (f" in step(s): {', '.join(steps)}" if steps else ""))
+    return "\n".join(lines)
+
+
+def set_draft(github, pull, draft):
+    """Mark a pull request as draft or as ready for review; no-op when it already is."""
+    if bool(pull.get("draft")) == bool(draft):
+        return
+    mutation = "convertPullRequestToDraft" if draft else "markPullRequestReadyForReview"
+    github.graphql(f"mutation($id: ID!) {{ {mutation}(input: {{pullRequestId: $id}}) {{ clientMutationId }} }}", {"id": pull["node_id"]})
+
+
+def jira_status(jira, key):
+    """(name, category key) of the issue's current Jira status; the category is new, indeterminate or done."""
+    status = jira.request("GET", f"/issue/{key}?fields=status")["fields"]["status"]
+    return status["name"], (status.get("statusCategory") or {}).get("key", "")
 
 
 def adf(text):

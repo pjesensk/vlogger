@@ -1,25 +1,55 @@
 name: CI
 
-# Component quality gates, image builds (never pushed) and Compose validation.
-# Runs on pull requests and is reused by release.yml (workflow_call) so a release can only
-# follow a green gate run. Holds no secrets and has read-only permissions (NFR-PROD-008).
+# Component quality gates, image builds (never pushed), Compose validation and, for agent pull requests, the story
+# verification. Runs on every pull request and is reused by release.yml (workflow_call) so a release can only follow a
+# green gate run. Holds no secrets and has read-only permissions (NFR-PROD-008).
+#
+# Documentation, agent skills and requirement-register changes do not alter any built artifact; they are checked by
+# requirement-to-jira.yml. A pull request that changes nothing else skips the build jobs but still runs this workflow
+# to a green result (a path filter on the trigger would leave a docs-only Story pull request without any CI run, and
+# its Jira issue could never reach Ready for Release). story-status.yml reads the result of this workflow.
+# workflow_dispatch lets implement-story.yml start CI on an agent branch when its push started no pull_request run.
 
 on:
   pull_request:
-    # Documentation, agent skills and requirement-register changes do not alter any built artifact; they are
-    # checked by requirement-to-jira.yml. The release workflow still runs this workflow in full on every push to main.
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
-      - 'agents/**'
-      - '.github/**'
+  workflow_dispatch:
   workflow_call:
 
 permissions:
   contents: read
 
+env:
+  # Paths that do not alter a built artifact (extended regular expression used by the changes job).
+  NON_ARTIFACT_PATHS: '^(docs/|agents/|\.github/|.*\.md$)'
+
 jobs:
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # Everything except a pull request is built in full; so is a pull request that cannot be diffed.
+          code=true
+          if [ "$EVENT" = pull_request ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            if ! git diff --name-only "$BASE_SHA"...HEAD | grep -Evq "$NON_ARTIFACT_PATHS"; then
+              code=false
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Build jobs needed: $code"
+
   gates:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Gates (${{ matrix.component }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -56,6 +86,8 @@ jobs:
         run: ./quality-gates.sh "${{ matrix.component }}"
 
   images:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Image build (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -79,6 +111,8 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
   compose:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Compose validation
     runs-on: ubuntu-latest
     steps:
@@ -96,3 +130,51 @@ jobs:
             echo "compose.yaml must fail when required secrets are unset" >&2
             exit 1
           fi
+
+  # Agent pull requests (branch agent/<jira-key>-<slug>, same repository): the checks recorded for the Story must pass.
+  # The trusted scripts come from the default branch; the pull-request code is only built and tested, with no credentials.
+  story:
+    name: Story verification
+    if: >-
+      (github.event_name == 'pull_request' && startsWith(github.head_ref, 'agent/') && github.event.pull_request.head.repo.full_name == github.repository)
+      || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'agent/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Trusted scripts from the default branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: trusted
+          persist-credentials: false
+      - name: Agent branch code (untrusted)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install simulator and generate Drift sources
+        run: |
+          pip install --editable 'pr/simhub/engine[dev]'
+          cd pr/frontend
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+      - name: Verify the recorded checks
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          base="$(git -C pr merge-base "origin/$DEFAULT_BRANCH" HEAD)"
+          python3 trusted/.github/scripts/verify_story.py test --root pr --requirements docs/requirements \
+            --base-sha "$base" --head-sha "$(git -C pr rev-parse HEAD)" --no-gates

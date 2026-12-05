@@ -1,0 +1,89 @@
+name: Story status
+
+# Step 3b. Moves the Jira issue of an agent pull request (branch agent/<jira-key>-<slug>) after CI and after the merge.
+#   ci-result  workflow_run of CI, completed: Quality Gate -> Ready for Release when CI passed on the current head of
+#              the ready pull request. A failed CI changes nothing: the issue stays in Quality Gate until
+#              implement-story.yml is re-run with the same key and CI passes on the updated pull request.
+#   merged     pull_request_target, closed: when the pull request was merged, the issue moves to Done.
+# Neither job executes pull-request code: both check out only the default branch and use the Jira token.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  pull_request_target:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci-result:
+    if: >-
+      github.event_name == 'workflow_run'
+      && startsWith(github.event.workflow_run.head_branch, 'agent/')
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: story-status-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      JIRA_URL: ${{ secrets.JIRA_URL }}
+      JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+      JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+      JIRA_PROJECT_KEY: ${{ vars.JIRA_PROJECT_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+      CI_RUN_URL: ${{ github.event.workflow_run.html_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Move the issue after CI
+        run: >
+          python3 .github/scripts/verify_story.py ci-result
+          --branch "$BRANCH" --head-sha "$HEAD_SHA" --conclusion "$CONCLUSION" --run-url "$CI_RUN_URL"
+
+  merged:
+    if: >-
+      github.event_name == 'pull_request_target'
+      && github.event.pull_request.merged == true
+      && startsWith(github.event.pull_request.head.ref, 'agent/')
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: story-status-${{ github.event.pull_request.head.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      JIRA_URL: ${{ secrets.JIRA_URL }}
+      JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+      JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+      JIRA_PROJECT_KEY: ${{ vars.JIRA_PROJECT_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Move the issue to Done
+        run: python3 .github/scripts/verify_story.py merged --pr "$PR_NUMBER"
