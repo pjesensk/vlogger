@@ -4,9 +4,10 @@ name: Implement Jira story
 # approved requirement, architecture and source code, runs the quality gates, and opens a pull request to the
 # default branch. verify-story.yml (step 3b) then tests the pull request and reports to the PR and to Jira.
 #
-# Repository settings required: Actions > "Allow GitHub Actions to create and approve pull requests".
-# A PR opened with GITHUB_TOKEN does not start other workflows, so this workflow dispatches verification
-# itself. To also run ci.yml on the agent PR, replace GH_TOKEN below with a GitHub App token.
+# Repository secret: GH_TOKEN, a classic personal access token with the repo and workflow scopes. The job uses it so
+# that the agent pull request starts ci.yml. Without GH_TOKEN the job falls back to GITHUB_TOKEN, which needs
+# Actions > "Allow GitHub Actions to create and approve pull requests" and does not start other workflows; this
+# workflow then dispatches verify-story.yml itself.
 
 on:
   workflow_dispatch:
@@ -37,7 +38,7 @@ jobs:
       LLM_URL: ${{ secrets.LLM_URL }}
       LLM_TOKEN: ${{ secrets.LLM_TOKEN }}
       LLM_MODEL: ${{ vars.LLM_MODEL }}
-      GH_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ secrets.GH_TOKEN || github.token }}
       STORY_KEY: ${{ inputs.story_key }}
       BASE_BRANCH: ${{ github.event.repository.default_branch }}
     steps:

@@ -12,10 +12,9 @@ name: Requirement to Jira
 #   synchronize  pull_request closed and merged. Creates or updates the Feature and Stories of the changed sections
 #                in Jira (sync_jira_work_items.py --changed-since). Nothing is deleted, re-parented or moved backward.
 #
-# Repository settings required: Actions > "Allow GitHub Actions to create and approve pull requests".
-# A pull request opened with GITHUB_TOKEN does not start other workflows, so the validate job does not run on the
-# draft pull request itself; the draft job validates its own output. To run validate on it, replace GH_TOKEN with a
-# GitHub App token.
+# Repository secret: GH_TOKEN, a classic personal access token with the repo and workflow scopes. The draft job uses it
+# so that the pull request it opens starts the validate job. Without GH_TOKEN the job falls back to GITHUB_TOKEN, which
+# needs Actions > "Allow GitHub Actions to create and approve pull requests" and does not start other workflows.
 
 on:
   workflow_dispatch:
@@ -62,7 +61,7 @@ jobs:
       LLM_URL: ${{ secrets.LLM_URL }}
       LLM_TOKEN: ${{ secrets.LLM_TOKEN }}
       LLM_MODEL: ${{ vars.LLM_MODEL }}
-      GH_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ secrets.GH_TOKEN || github.token }}
       REQUIREMENT_KEY: ${{ inputs.requirement_key }}
       BASE_BRANCH: ${{ github.event.repository.default_branch }}
     steps:
