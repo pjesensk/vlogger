@@ -1,0 +1,22 @@
+%% Req. 1 — sequence: capture continues while optional services are down (FR-R1-006, AC-R1-005, AC-R1-008). Upload is the only optional-service call and is user-triggered.
+sequenceDiagram
+    autonumber
+    actor U as Operator
+    participant SH as SimHub (or adapter)
+    participant APP as VLogger app
+    participant DB as Local Drift store
+    participant INF as InfluxDB (optional)
+    Note over INF: outage starts
+    SH->>APP: readings (ELM327 over TCP)
+    APP->>DB: batch insert (1 s flush), no network
+    APP-->>U: value shown as current
+    U->>APP: Upload session (optional, manual)
+    APP->>INF: POST /api/v2/write precision ns
+    INF--xAPP: connection refused
+    APP-->>U: "Sync failed" snackbar, readings stay in store
+    SH->>APP: distinct reading after outage
+    APP->>DB: persist
+    U->>APP: restart app
+    APP->>DB: read sessions and readings
+    DB-->>U: readings from before and after the outage
+    Note over APP,INF: No retry queue and no durable sync exist. Sync contract is gated (DG-R1-005, ADR-req-1-006).

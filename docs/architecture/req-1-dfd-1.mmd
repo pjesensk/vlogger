@@ -1,0 +1,36 @@
+%% Req. 1 — data flow level 1 (app processes and stores). Process numbers match req-1-data-flow.md.
+flowchart LR
+    OP(("Operator"))
+    SRC(("ELM327 source"))
+    INF(("InfluxDB (optional)"))
+    P1["1.0 Connection manager (BluetoothRepositoryImpl)"]
+    P2["2.0 Poller and parser (TelemetryRepositoryImpl, PidParser)"]
+    P3["3.0 Live state (TelemetryController)"]
+    P4["4.0 Session and reading store (AppDatabase)"]
+    P5["5.0 Upload (InfluxDbUploader)"]
+    P6["6.0 Profile loader (VehicleProfileLoader)"]
+    D1[("D1 sessions")]
+    D2[("D2 telemetry_readings")]
+    D3[("D3 dtc_events")]
+    D4[["D4 vehicle_profiles assets"]]
+    D5[["D5 app config constants"]]
+    OP -- "connect, start, stop" --> P1
+    SRC -- "responses" --> P1
+    P1 -- "commands" --> SRC
+    P1 -- "connection state" --> P3
+    D4 --> P6
+    P6 -- "PidDefinitions" --> P2
+    P2 -- "PidReading" --> P3
+    P2 -- "buffered rows" --> P4
+    P3 -- "latest values, event log" --> OP
+    P4 -- "insert, update" --> D1
+    P4 -- "insert batch" --> D2
+    P4 -- "read DTC history" --> D3
+    D1 -- "list sessions" --> P4
+    D2 -- "readings" --> P4
+    P4 -- "session readings" --> P5
+    P5 -- "line protocol over HTTP" --> INF
+    INF -- "HTTP status" --> P5
+    P5 -- "upload result" --> OP
+    D5 -. "timeouts, endpoints, retention" .-> P1
+    D5 -. "timeouts, endpoints, retention" .-> P5

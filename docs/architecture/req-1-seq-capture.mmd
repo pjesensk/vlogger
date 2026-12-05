@@ -1,0 +1,41 @@
+%% Req. 1 — sequence: start capture, poll, buffer, flush, stop (FR-R1-002, FR-R1-005). Source: TelemetryController, TelemetryRepositoryImpl.
+sequenceDiagram
+    autonumber
+    actor U as Operator
+    participant TS as TelemetryScreen
+    participant TC as TelemetryController
+    participant TR as TelemetryRepositoryImpl
+    participant BR as BluetoothRepositoryImpl
+    participant DB as AppDatabase
+    U->>TS: start (frequency 1 to 10 Hz)
+    TS->>TC: startLogging(profile, hz)
+    TC->>TR: startSession(profile, hz, pids)
+    TR->>DB: createSession(status active)
+    DB-->>TR: sessionId
+    TR->>TR: startPolling: poll timer and 1 s flush timer
+    loop every 1000/hz ms
+        TR->>TR: _pollCycle (skipped if previous cycle still running)
+        loop each PID, sequentially
+            TR->>BR: sendCommand("01" + pid)
+            BR-->>TR: response or failure
+            alt parsed
+                TR-->>TC: telemetryStream PidReading
+                TC->>TC: latestReadings, eventLog (cap 5000)
+                TR->>TR: add to _writeBuffer
+            else failure
+                Note over TR: silently skipped today (proposed: record per-PID failure)
+            end
+        end
+    end
+    loop every 1 s
+        TR->>DB: insertReadingsBatch(buffer)
+        alt write failed
+            Note over TR: buffer re-queued at front (no retry limit)
+        end
+    end
+    U->>TS: stop
+    TS->>TC: stopLogging()
+    TC->>TR: stopSession(sessionId)
+    TR->>TR: stopPolling, flush buffer
+    TR->>DB: updateSession(status stopped, endTime, readingCount)
+    TR-->>TC: LoggingSession stopped

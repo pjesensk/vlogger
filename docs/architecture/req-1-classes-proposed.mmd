@@ -1,0 +1,70 @@
+%% Req. 1 — PROPOSED types for freshness, capture status, recovery and retention (ADR-req-1-001, 002, 003). Not implemented. Names are proposals for the Developer.
+classDiagram
+    class CaptureStatus {
+        <<enumeration>>
+        notConnected
+        connecting
+        awaitingData
+        capturing
+        sourceLost
+    }
+    class PidFreshness {
+        <<enumeration>>
+        noData
+        current
+        stale
+        invalid
+    }
+    class PidSnapshot {
+        +PidReading? lastValid
+        +DateTime? lastValidAt
+        +PidFailure? lastFailure
+        +freshnessAt(now, policy) PidFreshness
+    }
+    class PidFailure {
+        +String pidCode
+        +DateTime at
+        +FailureKind kind
+    }
+    class FailureKind {
+        <<enumeration>>
+        noDataResponse
+        malformed
+        timeout
+        notConnected
+    }
+    class FreshnessPolicy {
+        +Duration staleAfter
+    }
+    class CaptureStatusResolver {
+        +resolve(BtConnectionState, Map~String,PidSnapshot~, now, policy) CaptureStatus
+    }
+    class SessionRecovery {
+        +recoverOrphans() Future~int~
+    }
+    class RetentionPolicy {
+        +Duration maxAge
+        +apply(now) Future~int~
+    }
+    class TelemetryRepository {
+        <<interface, existing>>
+        +telemetryStream Stream~PidReading~
+        +failureStream Stream~PidFailure~
+    }
+    class TelemetryState {
+        <<existing, extended>>
+        +Map~String,PidSnapshot~ snapshots
+        +CaptureStatus status
+    }
+    PidSnapshot --> PidFailure
+    PidFailure --> FailureKind
+    CaptureStatusResolver ..> CaptureStatus
+    CaptureStatusResolver ..> PidSnapshot
+    CaptureStatusResolver ..> FreshnessPolicy
+    TelemetryState "1" o-- "0..*" PidSnapshot
+    TelemetryState --> CaptureStatus
+    TelemetryRepository ..> PidFailure : emits
+    SessionRecovery ..> TelemetryRepository : uses AppDatabase via repository
+    RetentionPolicy ..> TelemetryRepository : uses AppDatabase via repository
+    note for FreshnessPolicy "staleAfter value is DG-R1-006. Default must be a parameter, not a constant in the widget."
+    note for RetentionPolicy "maxAge is DG-R1-004. Capacity-based limits need a new decision."

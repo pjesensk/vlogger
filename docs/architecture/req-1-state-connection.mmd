@@ -1,0 +1,15 @@
+%% Req. 1 — state machine of BluetoothRepositoryImpl (BtConnectionState). Reconnect is one attempt in current code; see req-1-findings.md.
+stateDiagram-v2
+    [*] --> disconnected
+    disconnected --> scanning : discoverDevices
+    scanning --> disconnected : scan complete or failed
+    disconnected --> connecting : connect(address)
+    connecting --> initializing : link open
+    connecting --> disconnected : link refused or exception
+    initializing --> connected : ATZ, ATE0, ATL0, ATS0, ATSP0 accepted
+    initializing --> disconnected : init error or 10 s timeout
+    connected --> reconnecting : incomingData error (link lost)
+    reconnecting --> connecting : connect() after 2 s x attempt
+    reconnecting --> disconnected : no last address
+    connecting --> disconnected : reconnect failed (no further retry in code)
+    connected --> disconnected : disconnect() manual

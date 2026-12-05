@@ -1,0 +1,51 @@
+%% Req. 1 — delivery dependency view: Stories (docs/requirements Jira batch), design gates and architecture-found defects. Architecture feedback only, it does not edit the batch.
+flowchart LR
+    subgraph GATES["Design gates"]
+        G1["DG-R1-001 Android surface"]
+        G2["DG-R1-002 Source transport"]
+        G3["DG-R1-003 Profile and golden readings"]
+        G4["DG-R1-004 Retention"]
+        G5["DG-R1-005 Sync contract"]
+        G6["DG-R1-006 Stale threshold"]
+        G7["DG-R1-007 Insights scope"]
+    end
+    subgraph DEF["Defects found by architecture review (req-1-findings.md)"]
+        F1["F-01 poll flag not reset"]
+        F2["F-02 timestamp seconds"]
+        F3["F-03 reconnect once"]
+        F4["F-04 no foreground service"]
+    end
+    S01["R1-S01 Launch (In Progress)"]
+    S02["R1-S02 Connect and capture state (Done)"]
+    S03["R1-S03 Current values and no-data states"]
+    S04["R1-S04 Persist and recover"]
+    S05["R1-S05 Independence from optional services"]
+    S06["R1-S06 Repeatable verification"]
+    S07["R1-S07 Guidance"]
+    S08["R1-S08 Release evidence"]
+    S01 --> S02
+    S02 --> S03
+    S02 --> S04
+    S01 --> S05
+    S03 --> S05
+    S04 --> S05
+    S05 --> S06
+    S06 --> S07
+    S06 --> S08
+    S07 --> S08
+    G1 -.-> S01
+    G1 -.-> S07
+    G2 -.-> S02
+    G3 -.-> S06
+    G4 -.-> S04
+    G6 -.-> S03
+    G5 -.-> S05
+    G7 -.-> S08
+    F1 -.-> S02
+    F2 -.-> S04
+    F3 -.-> S03
+    F4 -.-> S01
+    classDef gate fill:#fff2cc,stroke:#bf9000,color:#000
+    classDef defect fill:#f4cccc,stroke:#cc0000,color:#000
+    class G1,G2,G3,G4,G5,G6,G7 gate
+    class F1,F2,F3,F4 defect

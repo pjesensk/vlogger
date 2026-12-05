@@ -1,0 +1,34 @@
+%% Req. 1 — use case view. Actors on the left, use cases of the core app in the box.
+flowchart LR
+    OP(["Vehicle operator"])
+    TE(["Tester"])
+    SU(["Support"])
+    PO(["Proxy PO and Business Owner"])
+    subgraph SYS["VLogger app: core (Req. 1)"]
+        UC1(["UC-01 Launch app without optional services"])
+        UC2(["UC-02 Connect to approved source"])
+        UC3(["UC-03 View live values and capture state"])
+        UC4(["UC-04 Start and stop capture"])
+        UC5(["UC-05 Browse stored sessions"])
+        UC6(["UC-06 Recover after restart or source loss"])
+        UC7(["UC-07 Capture while backend is down"])
+        UC8(["UC-08 Manual upload to InfluxDB (optional)"])
+        UC9(["UC-09 Read and clear DTCs (existing, outside Req. 1 ACs)"])
+    end
+    OP --- UC1
+    OP --- UC2
+    OP --- UC3
+    OP --- UC4
+    OP --- UC5
+    OP --- UC7
+    OP --- UC8
+    OP --- UC9
+    TE --- UC2
+    TE --- UC6
+    TE --- UC7
+    SU --- UC1
+    SU --- UC5
+    PO --- UC8
+    PO --- UC9
+    UC4 -. "includes" .-> UC3
+    UC6 -. "extends" .-> UC2

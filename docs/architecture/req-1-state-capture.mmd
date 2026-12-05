@@ -1,0 +1,21 @@
+%% Req. 1 — PROPOSED capture state (ADR-req-1-001) derived in the frontend; the threshold is DG-R1-006. Per-PID states are below.
+stateDiagram-v2
+    [*] --> NotConnected
+    NotConnected --> Connecting : connect requested
+    Connecting --> AwaitingData : connected
+    AwaitingData --> Capturing : first valid reading
+    Capturing --> SourceLost : connection reconnecting or disconnected
+    AwaitingData --> SourceLost : connection lost
+    SourceLost --> Connecting : reconnect attempt
+    SourceLost --> NotConnected : reconnect failed or user disconnects
+    Capturing --> NotConnected : user disconnects
+
+    state PerPid {
+        [*] --> NoData
+        NoData --> Current : valid reading
+        Current --> Stale : now minus lastValidAt over threshold
+        Stale --> Current : valid reading
+        Current --> Invalid : malformed or error response
+        Stale --> Invalid : malformed or error response
+        Invalid --> Current : valid reading
+    }

@@ -1,0 +1,24 @@
+%% Req. 1 — trust boundaries and STRIDE threat view. Items marked [release] must be closed or accepted before a release.
+flowchart LR
+    subgraph TB1["Boundary A: vehicle and adapter (untrusted input)"]
+        BLE["BLE adapter"]
+        SIM["SimHub TCP (no auth, plaintext)"]
+    end
+    subgraph TB2["Boundary B: device app"]
+        PARSE["Framer and parser"]
+        STATE["State and storage"]
+        CFG["AppConfig (compiled-in defaults)"]
+    end
+    subgraph TB3["Boundary C: backend network"]
+        INF[("InfluxDB")]
+    end
+    BLE -- "T: spoofed or malformed ELM327 frames" --> PARSE
+    SIM -- "S: any host that reaches the endpoint can send data (debug and profile builds)" --> PARSE
+    SIM -- "D: flood of lines, no size limit on framer buffer (review)" --> PARSE
+    PARSE --> STATE
+    CFG -- "I: development token readable from the APK [release]" --> INF
+    STATE -- "I: unencrypted local sqlite; no app-level encryption" --> STATE
+    STATE -- "R: no audit of uploads beyond snackbar" --> INF
+    CFG -- "T: INFLUXDB_URL overridable at build time" --> INF
+    classDef risk fill:#f4cccc,stroke:#cc0000,color:#000
+    class CFG risk

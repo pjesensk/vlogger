@@ -1,0 +1,9 @@
+%% Req. 1 — LoggingSession status lifecycle. Solid: implemented. Dashed: proposed (ADR-req-1-002, ADR-req-1-003) or not written today.
+stateDiagram-v2
+    [*] --> active : startSession creates row
+    active --> stopped : stopSession (readingCount written)
+    active --> interrupted : startup recovery (PROPOSED, ADR-req-1-003)
+    stopped --> uploaded : successful manual upload (NOT WRITTEN today)
+    stopped --> [*] : retention or deleteSession
+    interrupted --> [*] : retention or deleteSession
+    uploaded --> [*] : retention or deleteSession

@@ -1,0 +1,23 @@
+%% Req. 1 — C4 level 1: system context. Status: current state plus proposed changes in the app.
+flowchart LR
+    OP(["Vehicle operator"])
+    SUP(["Support and tester"])
+    subgraph SRC["Telemetry sources (approved paths only, DG-R1-002)"]
+        BLE["ELM327 BLE adapter (physical)"]
+        SH["SimHub simulator (synthetic, TCP 35000)"]
+    end
+    APP["VLogger Flutter app (changed for Req. 1)"]
+    subgraph OPT["Optional services (not on the core path)"]
+        INF[("InfluxDB 2.7")]
+        BE["Spring Boot backend (dashboard, analytics)"]
+        LLM["OpenAI-compatible model endpoint"]
+    end
+    OP -- "connect, view, start and stop capture, upload" --> APP
+    SUP -. "install and recovery guidance, evidence" .-> APP
+    BLE -- "ELM327 text over BLE GATT" --> APP
+    SH -- "ELM327 text over TCP, debug and profile builds" --> APP
+    APP -- "manual upload, line protocol over HTTP" --> INF
+    BE -- "Flux queries" --> INF
+    BE -- "chat completions" --> LLM
+    classDef changed fill:#fce5cd,stroke:#e69138,color:#000
+    class APP changed

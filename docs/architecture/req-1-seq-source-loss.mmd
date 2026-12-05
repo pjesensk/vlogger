@@ -1,0 +1,26 @@
+%% Req. 1 — sequence: source loss, reconnect and recovery (FR-R1-003, FR-R1-004, AC-R1-003, EC-R1-003). Source: _onConnectionError, _attemptReconnect.
+sequenceDiagram
+    autonumber
+    participant A as ELM327 adapter or SimHub
+    participant DS as Datasource
+    participant BR as BluetoothRepositoryImpl
+    participant TR as TelemetryRepositoryImpl
+    participant TC as TelemetryController
+    participant TS as TelemetryScreen
+    A--xDS: link lost (socket close, BLE disconnect)
+    DS-->>BR: incomingData error
+    BR->>BR: complete pending response with error, state reconnecting
+    BR-->>TC: connectionState reconnecting (shown only on Connection screen)
+    Note over TS: Today: telemetry screen has no reference to connection state. Last values stay as current.
+    BR->>BR: wait 2 s x attempt
+    BR->>DS: connect(lastAddress)
+    alt reconnect success
+        BR->>BR: init sequence, state connected, reset attempts
+        BR-->>TC: connected
+    else reconnect failed
+        BR->>BR: connect() sets state disconnected
+        BR-->>TC: disconnected
+        Note over BR: By code reading only one attempt runs. _attemptReconnect is re-entered only from _onConnectionError, which returns early when the state is disconnected. The 3-attempt limit (btMaxReconnectAttempts) is never reached. Needs a test to confirm.
+    end
+    Note over TR: Polling is not stopped on disconnect: sendCommand fails with Not connected and failures are skipped silently
+    Note over TS: Proposed (ADR-req-1-001): derive SourceLost and mark values Stale, never Current

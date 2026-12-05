@@ -1,0 +1,16 @@
+%% Req. 1 — data flow level 2: the telemetry reading path from bytes to stored row and uploaded point (data lineage). Field names are the code names.
+flowchart LR
+    B["Raw ELM327 text, for example 41 0C 1A F8 (after framer)"] --> C1["ElmResponseFramer: split on > prompt, strip echo"]
+    C1 --> C2["PidParser: extractDataBytes, check 41 + PID prefix"]
+    C2 --> C3["evaluateFormula with bytes A, B, C, D, for example ((A*256)+B)/4"]
+    C3 --> R["PidReading: pid, value (double), rawBytes, timestamp = DateTime.now() (ms)"]
+    R --> S1["TelemetryState.latestReadings[pid] and eventLog entry"]
+    R --> W["TelemetryReadingsCompanion: sessionId, pidCode, pidName, value, unit, timestamp, rawHex"]
+    W --> DB[("telemetry_readings row (Drift, 1 s batch)")]
+    DB --> Q["getSessionReadings (ordered by timestamp)"]
+    Q --> LP["InfluxDbUploader._toLineProtocol: prometheus,vehicle_id,pid,metric_name,unit gauge=value timestamp_ns (ns from the DB value, second precision after a Drift round trip, F-02)"]
+    LP --> INF[("InfluxDB bucket telemetry, measurement prometheus")]
+    INF --> BE["Backend TelemetryQueryService: recordToDataPoint (pid, metric_name, vehicle_id)"]
+    BE --> AN["Dashboard and VehicleInsightsService (optional)"]
+    style BE stroke-dasharray: 4 3
+    style AN stroke-dasharray: 4 3

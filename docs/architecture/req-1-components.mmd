@@ -1,0 +1,61 @@
+%% Req. 1 — component view of the Flutter app, by layer (clean architecture as used in frontend/lib).
+flowchart TB
+    subgraph PRES["presentation"]
+        HS["HomeScreen"]
+        CS["ConnectionScreen"]
+        TS["TelemetryScreen"]
+        SS["SessionsScreen"]
+        SETS["SettingsScreen"]
+        CC["ConnectionController (Riverpod)"]
+        TC["TelemetryController and TelemetryState"]
+        UPC["UploadController"]
+        CAP["CaptureStatus derivation (proposed)"]
+    end
+    subgraph DOM["domain (interfaces and entities)"]
+        IBT["BluetoothRepository"]
+        ITR["TelemetryRepository"]
+        IOBD["ObdRepository"]
+        ENT["LoggingSession, TelemetryReading, VehicleProfile, Dtc"]
+    end
+    subgraph DATA["data"]
+        BRI["BluetoothRepositoryImpl (state machine, command lock, reconnect)"]
+        TRI["TelemetryRepositoryImpl (polling, write buffer, sessions)"]
+        ORI["ObdRepositoryImpl (DTC modes 03, 04, 07)"]
+        BLEDS["BluetoothBleDatasourceImpl"]
+        TCPDS["TcpElm327DatasourceImpl"]
+        DB[("AppDatabase, Drift vlogger.sqlite")]
+        UPL["InfluxDbUploader (HTTP line protocol)"]
+    end
+    subgraph CORE["core (pure logic and configuration)"]
+        PARSE["PidParser, Elm327Parser, ElmResponseFramer, DtcParser"]
+        CFG["AppConfig (timeouts, retention, endpoints)"]
+        VPL["VehicleProfileLoader (YAML assets)"]
+    end
+    HS --> CC
+    CS --> CC
+    TS --> TC
+    TS --> UPC
+    TS --> CAP
+    SS --> ITR
+    SETS --> UPC
+    CC --> IBT
+    TC --> ITR
+    UPC --> UPL
+    UPC --> ITR
+    IBT -. implemented by .-> BRI
+    ITR -. implemented by .-> TRI
+    IOBD -. implemented by .-> ORI
+    BRI --> BLEDS
+    BRI --> TCPDS
+    TRI --> BRI
+    TRI --> DB
+    TRI --> PARSE
+    ORI --> BRI
+    BRI --> PARSE
+    TRI --> VPL
+    BRI --> CFG
+    TRI --> CFG
+    UPL --> CFG
+    TC -. "reads" .-> ENT
+    classDef changed fill:#fce5cd,stroke:#e69138,color:#000
+    class CAP,TC,TRI changed

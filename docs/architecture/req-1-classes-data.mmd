@@ -1,0 +1,140 @@
+%% Req. 1 — UML class view: repositories, datasources and persistence (frontend/lib/data, presentation providers).
+classDiagram
+    class BluetoothRepository {
+        <<interface>>
+        +connectionState Stream
+        +discoverDevices() Either
+        +connect(address) Either
+        +disconnect() Either
+        +sendCommand(command) Either~String~
+        +isConnected bool
+    }
+    class BluetoothRepositoryImpl {
+        -BluetoothDatasource _datasource
+        -BtConnectionState _currentState
+        -String? _lastConnectedAddress
+        -int _reconnectAttempts
+        -Completer~String~ _responseCompleter
+        -Completer~void~ _commandLock
+        +sendCommand(command) Either~String~
+        -_runInitSequence() Either
+        -_onConnectionError(error)
+        -_attemptReconnect()
+    }
+    class BluetoothDatasource {
+        <<interface>>
+        +discoverDevices() Stream
+        +connect(address) Future
+        +disconnect() Future
+        +send(data) Future
+        +incomingData Stream~String~
+        +isConnected bool
+        +connectedAddress String
+    }
+    class BluetoothBleDatasourceImpl {
+        +discoverDevices() Stream
+        +connect(address) Future
+        -_discoverUartService(device)
+    }
+    class TcpElm327DatasourceImpl {
+        +String endpoint
+        -Socket? _socket
+        -ElmResponseFramer _framer
+        +connect(address) Future
+        -_onLost(socket, error)
+    }
+    class ElmResponseFramer {
+        +add(chunk) List~String~
+        +clear()
+    }
+    class TelemetryRepository {
+        <<interface>>
+        +queryPid(pid) Either~PidReading~
+        +startSession(profile, frequencyHz, pidsToLog) Either
+        +stopSession(sessionId) Either
+        +storeReadings(readings) Either
+        +flushBuffer() Future
+        +getSessionReadings(sessionId) Either
+        +getAllSessions() Either
+        +deleteSession(sessionId) Either
+        +startPolling(pids, frequencyHz, sessionId)
+        +stopPolling()
+        +telemetryStream Stream~PidReading~
+    }
+    class TelemetryRepositoryImpl {
+        -BluetoothRepository _btRepository
+        -AppDatabase _database
+        -PidParser _pidParser
+        -List~TelemetryReadingsCompanion~ _writeBuffer
+        -Timer? _pollingTimer
+        -Timer? _flushTimer
+        -bool _cycleInProgress
+        -_pollCycle(pids, sessionId)
+        -_flushWriteBuffer()
+    }
+    class PidParser {
+        +parse(response, pidDef) PidReading?
+        +parseSupportedPids(response, basePid) Set~String~
+        +extractDataBytes(cleaned, pidCode)$ List~int~?
+    }
+    class AppDatabase {
+        +createSession(companion) int
+        +updateSession(companion) bool
+        +getAllSessions() List
+        +getSession(id) Session?
+        +deleteSession(sessionId)
+        +insertReadingsBatch(readings)
+        +getReadings(sessionId, pidCode, limit) List
+        +getReadingCount(sessionId) int
+        +insertDtcEvent(event) int
+        +getDtcHistory(limit) List
+        +deleteSessionsOlderThan(cutoff) int
+    }
+    class UploadController {
+        -InfluxDbUploader _uploader
+        -TelemetryRepository _repository
+        +uploadSession(sessionId, vehicleId) Future~bool~
+    }
+    class InfluxDbUploader {
+        -String _baseUrl
+        -String _org
+        -String _bucket
+        -String _token
+        +uploadReadings(vehicleId, readings) Future~bool~
+        -_toLineProtocol(vehicleId, readings) String
+    }
+    class TelemetryController {
+        +TelemetryState state
+        +startLogging(profile, frequencyHz, pidsToLog)
+        +stopLogging()
+        +querySinglePid(pid) PidReading?
+        +clearError()
+    }
+    class TelemetryState {
+        +LoggingSession? activeSession
+        +Map~String,PidReading~ latestReadings
+        +bool isLogging
+        +String? error
+        +int totalReadingsThisSession
+        +List~TelemetryLogEntry~ eventLog
+        +int maxLogEntries = 5000
+    }
+    class VehicleProfileLoader {
+        -Map~String,VehicleProfile~ _cache
+        +loadProfile(filename) Future~VehicleProfile~
+        +listProfileFilenames() Future~List~String~~
+    }
+    BluetoothRepositoryImpl ..|> BluetoothRepository
+    BluetoothBleDatasourceImpl ..|> BluetoothDatasource
+    TcpElm327DatasourceImpl ..|> BluetoothDatasource
+    BluetoothRepositoryImpl --> BluetoothDatasource : uses one
+    TcpElm327DatasourceImpl --> ElmResponseFramer
+    TelemetryRepositoryImpl ..|> TelemetryRepository
+    TelemetryRepositoryImpl --> BluetoothRepository
+    TelemetryRepositoryImpl --> AppDatabase
+    TelemetryRepositoryImpl --> PidParser
+    TelemetryController --> TelemetryRepository
+    TelemetryController --> TelemetryState
+    UploadController --> TelemetryRepository
+    UploadController --> InfluxDbUploader
+    note for TelemetryRepositoryImpl "Known defect candidate: _pollCycle returns early when stopped mid-cycle without resetting _cycleInProgress. See req-1-findings.md."

@@ -1,0 +1,27 @@
+%% Req. 1 — sequence: manual upload to InfluxDB (current implementation; not on the capture path). Source: UploadController, InfluxDbUploader.
+sequenceDiagram
+    autonumber
+    actor U as Operator
+    participant TS as TelemetryScreen
+    participant UC as UploadController
+    participant TR as TelemetryRepositoryImpl
+    participant UP as InfluxDbUploader
+    participant INF as InfluxDB 2.7 (/api/v2/write)
+    U->>TS: sync button (disabled while uploading)
+    TS->>UC: uploadSession(sessionId, vehicleId = profile filename without .yaml)
+    UC->>TR: flushBuffer()
+    UC->>TR: getSessionReadings(sessionId)
+    TR-->>UC: readings
+    UC->>UP: uploadReadings(vehicleId, readings)
+    UP->>UP: line protocol prometheus,vehicle_id,pid,metric_name,unit gauge=value ns
+    UP->>INF: POST ?org&bucket&precision=ns, Authorization Token (compiled-in default)
+    alt 2xx
+        INF-->>UP: 204
+        UP-->>UC: true
+        UC-->>TS: lastUploadCount, lastUploadTime
+    else non-2xx or socket error
+        INF-->>UP: error or refused
+        UP-->>UC: false (no throw)
+        UC-->>TS: "Upload failed" error, readings unchanged
+    end
+    Note over UC,INF: Release builds lack INTERNET permission, so this path cannot succeed in a release APK (open question 8)

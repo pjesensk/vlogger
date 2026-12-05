@@ -1,0 +1,40 @@
+%% Req. 1 — deployment view: local development, device, and the release pipeline. Matches compose.yaml, ci.yml, release.yml.
+flowchart LR
+    subgraph DEV["Developer machine or CI runner"]
+        FL["Flutter toolchain: flutter build apk"]
+        PY["Python 3.12 + vsim engine (quality gates)"]
+    end
+    subgraph DEVICE["Android device (minSdk 29)"]
+        APK["vlogger-X.Y.Z.apk (debug-signed pre-release)"]
+        LOCAL[("vlogger.sqlite in app documents dir")]
+        APK --- LOCAL
+    end
+    subgraph COMPOSE["Local Compose (compose.yaml)"]
+        subgraph NET_SIM["network simhub"]
+            S1["simhub-lada-niva 127.0.0.1:35000"]
+            S2["simhub-bmw-m140i 127.0.0.1:35001"]
+            S3["simhub-chevrolet-lacetti 127.0.0.1:35002"]
+        end
+        subgraph NET_BE["network backend"]
+            IDB[("influxdb 2.7 :8086")]
+            OTEL["otel-collector :4317, :4318"]
+            BE["backend :8080"]
+        end
+    end
+    subgraph GH["GitHub (this repository)"]
+        CI["ci.yml: gates, image builds (no push)"]
+        REL["release.yml: candidate, promote, sign, APK, pre-release"]
+        GHCR[("ghcr.io images, digests, cosign")]
+        REL --> GHCR
+        REL --> APKREL["GitHub pre-release assets"]
+    end
+    subgraph GITOPS["Platform / GitOps repository (not available; assumption)"]
+        K8S["Kubernetes cluster (backend, simhub images)"]
+    end
+    S1 -- "TCP ELM327" --> DEVICE
+    S2 -. "TCP, host port" .-> DEVICE
+    S3 -. "TCP, host port" .-> DEVICE
+    DEVICE -. "manual upload, cleartext (debug/profile only)" .-> IDB
+    APKREL -. "download, sideload" .-> DEVICE
+    GHCR -. "consumed by (assumption)" .-> K8S
+    CI -. "required before" .-> REL

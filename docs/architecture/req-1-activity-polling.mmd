@@ -1,0 +1,26 @@
+%% Req. 1 — activity: per-cycle polling and per-PID outcome (FR-R1-002, FR-R1-004, EC-R1-002). Current behaviour; proposed branch marked.
+flowchart TD
+    S([poll timer tick]) --> G1{isPolling?}
+    G1 -- no --> E1([return])
+    G1 -- yes --> G2{cycleInProgress?}
+    G2 -- yes --> E2([skip tick])
+    G2 -- no --> SET[cycleInProgress = true]
+    SET --> P[next PID in profile]
+    P --> G3{isPolling still true?}
+    G3 -- no --> BUG[[return: cycleInProgress stays true]]
+    G3 -- yes --> Q[sendCommand 01 PID]
+    Q --> R{response parsed to PidReading?}
+    R -- yes --> EMIT[emit to telemetryStream, add to write buffer]
+    R -- no --> SKIP[silently skipped today]
+    SKIP -.-> PROP[[proposed: record invalid or noData per PID]]
+    EMIT --> MORE{more PIDs?}
+    SKIP --> MORE
+    PROP -.-> MORE
+    MORE -- yes --> P
+    MORE -- no --> RESET[cycleInProgress = false]
+    RESET --> E3([done])
+    BUG --> DEADLOCK([every later tick is skipped: capture silently stops])
+    classDef defect fill:#f4cccc,stroke:#cc0000,color:#000
+    classDef proposed fill:#fff2cc,stroke:#bf9000,color:#000
+    class BUG,DEADLOCK defect
+    class PROP proposed

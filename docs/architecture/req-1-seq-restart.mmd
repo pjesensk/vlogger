@@ -1,0 +1,25 @@
+%% Req. 1 — sequence: restart and recovery of sessions (FR-R1-005, EC-R1-004, AC-R1-005, AC-R1-006). Proposed startup step is ADR-req-1-003; retention is ADR-req-1-002 (DG-R1-004).
+sequenceDiagram
+    autonumber
+    actor U as Operator
+    participant APP as App startup (proposed step)
+    participant DB as AppDatabase (Drift)
+    participant SS as SessionsScreen
+    U->>APP: start app after close or process death
+    APP->>DB: getAllSessions()
+    DB-->>APP: sessions (may be empty)
+    alt store empty
+        APP-->>SS: empty history, no error
+    else sessions exist
+        opt status active (left from a dead process)
+            APP->>DB: updateSession(status interrupted, endTime = last reading timestamp)
+        end
+        opt retention enabled (DG-R1-004 closed)
+            APP->>DB: deleteSessionsOlderThan(now - retention)
+        end
+        APP-->>SS: sessions with status
+    end
+    U->>SS: open session
+    SS->>DB: getReadings(sessionId)
+    DB-->>SS: readings, identical to pre-restart data
+    Note over SS: Session detail view is not implemented ("coming in Phase G"), so Req. 1 scope is to be decided

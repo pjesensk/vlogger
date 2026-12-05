@@ -1,0 +1,15 @@
+%% Req. 1 — sequence: app start (AC-R1-001, EC-R1-001). Verified: main.dart runs no network call; no backend call is made at start.
+sequenceDiagram
+    autonumber
+    actor U as Operator
+    participant M as main.dart
+    participant HS as HomeScreen
+    participant CC as ConnectionController
+    participant DB as AppDatabase (lazy open)
+    U->>M: launch
+    M->>M: WidgetsFlutterBinding.ensureInitialized()
+    M->>HS: runApp(ProviderScope > VLoggerApp > HomeScreen)
+    HS->>CC: watch connectionControllerProvider (state = disconnected)
+    Note over HS,DB: AppDatabase opens only when a provider reads it (first use, not at start)
+    HS-->>U: main screen, no values, no capture
+    Note over U,DB: No HTTP call to InfluxDB or backend. Optional services may be down.

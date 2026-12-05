@@ -1,0 +1,12 @@
+%% Req. 1 — data flow level 0 (context). Data stores in the app are local. Dashed flows are optional or user-triggered.
+flowchart LR
+    OP(("1 Operator"))
+    SRC(("2 Telemetry source: ELM327 BLE or SimHub TCP"))
+    APP(("0 VLogger app (device)"))
+    INF(("3 InfluxDB (optional)"))
+    OP -- "commands: scan, connect, start, stop, clear DTC" --> APP
+    APP -- "live values and state" --> OP
+    SRC -- "ELM327 responses (ASCII)" --> APP
+    APP -- "ELM327 commands (ASCII)" --> SRC
+    APP -. "line protocol, token, manual upload" .-> INF
+    INF -. "upload result (bool)" .-> APP

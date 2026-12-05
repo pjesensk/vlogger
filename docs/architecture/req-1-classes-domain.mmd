@@ -1,0 +1,96 @@
+%% Req. 1 — UML class view: domain entities and enums (frontend/lib/domain, core/utils/pid_parser.dart).
+classDiagram
+    class BtConnectionState {
+        <<enumeration>>
+        disconnected
+        scanning
+        connecting
+        initializing
+        connected
+        reconnecting
+    }
+    class SessionStatus {
+        <<enumeration>>
+        active
+        stopped
+        interrupted
+        uploaded
+    }
+    class LoggingSession {
+        +int? id
+        +String vehicleName
+        +DateTime startTime
+        +DateTime? endTime
+        +SessionStatus status
+        +int frequencyHz
+        +int readingCount
+        +String pidCodes
+        +String? notes
+        +duration Duration
+        +durationFormatted String
+    }
+    class TelemetryReading {
+        +int? id
+        +int sessionId
+        +String pidCode
+        +String pidName
+        +double value
+        +String unit
+        +DateTime timestamp
+        +String? rawHex
+    }
+    class PidDefinition {
+        +String pid
+        +String name
+        +String unit
+        +String formula
+        +double min = 0
+        +double max = 255
+    }
+    class PidReading {
+        +PidDefinition pid
+        +double value
+        +List~int~ rawBytes
+        +DateTime timestamp
+    }
+    class VehicleProfile {
+        +String name
+        +int? year
+        +String protocol
+        +List~PidDefinition~ standardPids
+        +List~PidDefinition~ extendedPids
+        +LoggingConfig logging
+    }
+    class LoggingConfig {
+        +int defaultFrequencyHz = 5
+        +int maxFrequencyHz = 10
+    }
+    class Dtc {
+        +String code
+        +String? description
+        +DtcCategory category
+        +DtcStatus status
+    }
+    class DtcCategory {
+        <<enumeration>>
+        powertrain
+        body
+        chassis
+        network
+    }
+    class Failure {
+        <<sealed, freezed>>
+        bluetooth
+        obd
+        database
+        network
+        unexpected
+    }
+    VehicleProfile "1" *-- "1..*" PidDefinition : standardPids
+    VehicleProfile "1" *-- "1" LoggingConfig
+    PidReading --> PidDefinition : pid
+    LoggingSession --> SessionStatus
+    LoggingSession "1" o-- "0..*" TelemetryReading : sessionId
+    Dtc --> DtcCategory
+    note for PidReading "Produced by PidParser; the value is the formula result. Req. 1 proposes lastValidAt per PID in the controller, not here."
+    note for LoggingSession "status values active, stopped and interrupted are read. interrupted is never written and uploaded is never written in current code."

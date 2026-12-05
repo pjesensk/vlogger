@@ -121,6 +121,13 @@ Req. 1 (`docs/requirements/requirements.md`) is delivered as one Feature with ei
 
 Design gates DG-R1-001 (Android surface), DG-R1-004 (retention) and DG-R1-006 (stale-value threshold) remain open and block acceptance, not code-level work. Synchronization stays optional to the core path (DG-R1-005). Jira synchronization creates missing issues and moves each one forward (never backward) to the Delivery status in the Req. 1 batch table through permitted workflow transitions (JI-5).
 
+## Req. 1 solution architecture
+
+Solution architecture for Req. 1: `docs/architecture/req-1.md` (Approved by Pavol Jesensky, 2026-12-05).
+
+- ADRs (all Proposed, none accepted yet): ADR-req-1-001 stale and capture state derivation; ADR-req-1-002 retention enforcement; ADR-req-1-003 orphaned session recovery; ADR-req-1-004 Android surface; ADR-req-1-005 source transport; ADR-req-1-006 manual upload and sync contract; ADR-req-1-007 predictive insights scope; ADR-req-1-008 verification approach.
+- Open gates: DG-R1-001 (Android surface), DG-R1-002 (source transport), DG-R1-003 (simulator profile and golden readings), DG-R1-004 (retention), DG-R1-005 (synchronization contract), DG-R1-006 (stale threshold), DG-R1-007 (predictive insights scope).
+
 ## Single Compose file and release pipeline (approved)
 
 Covers FR-PROD-012, FR-PROD-013, NFR-PROD-008 and AC-PROD-011 to AC-PROD-015. This repository builds and publishes versioned artifacts. Cluster manifests stay in the platform/GitOps repository (VLG-REL). The root Compose file is the local reference for the same set of services and images.

@@ -1,0 +1,17 @@
+%% Req. 1 — activity: stop capture and session finalisation (FR-R1-005). Current behaviour.
+flowchart TD
+    S([user taps stop]) --> A[TelemetryController.stopLogging]
+    A --> G{activeSession id present?}
+    G -- no --> E1([return])
+    G -- yes --> B[stopSession id]
+    B --> C[stopPolling: cancel poll and flush timers]
+    C --> D[flush write buffer]
+    D --> F{flush ok?}
+    F -- no --> DROP[[buffer re-queued in memory; app close loses it]]
+    F -- yes --> RC[getReadingCount]
+    DROP --> RC
+    RC --> U[updateSession status stopped, endTime, readingCount]
+    U --> GS[getSession and map to LoggingSession]
+    GS --> OK([state isLogging false, activeSession stopped])
+    classDef risk fill:#f4cccc,stroke:#cc0000,color:#000
+    class DROP risk

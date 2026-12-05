@@ -1,0 +1,35 @@
+%% Req. 1 — logical and physical data model of the local Drift store (schemaVersion 1, app_database.dart).
+erDiagram
+    SESSIONS ||--o{ TELEMETRY_READINGS : "session_id (FK, readings)"
+    SESSIONS |o..o{ DTC_EVENTS : "session_id (nullable, no FK)"
+    SESSIONS {
+        integer id PK "autoincrement"
+        text vehicle_name "profile name"
+        datetime start_time "Unix seconds (F-02)"
+        datetime end_time "nullable"
+        text status "default active: active, stopped, interrupted, uploaded"
+        integer frequency_hz "default 5"
+        integer reading_count "default 0, written at stop"
+        text pid_codes "comma-separated"
+        text notes "nullable, never written"
+    }
+    TELEMETRY_READINGS {
+        integer id PK "autoincrement"
+        integer session_id FK
+        text pid_code "hex, for example 0C"
+        text pid_name "profile name"
+        real value
+        text unit
+        datetime timestamp "Drift default: Unix seconds (ms lost, F-02, verify)"
+        text raw_hex "nullable"
+    }
+    DTC_EVENTS {
+        integer id PK "autoincrement"
+        text dtc_code
+        text description
+        text category
+        text event_type "read or cleared"
+        datetime timestamp
+        integer session_id "nullable"
+    }
+    %% Indexes created in onCreate: idx_readings_session_time(session_id, timestamp), idx_readings_pid(session_id, pid_code)

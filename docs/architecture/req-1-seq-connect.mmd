@@ -1,0 +1,30 @@
+%% Req. 1 — sequence: connect to the approved source and initialise ELM327 (FR-R1-002, AC-R1-002). Source: BluetoothRepositoryImpl.connect and _runInitSequence.
+sequenceDiagram
+    autonumber
+    actor U as Operator
+    participant CS as ConnectionScreen
+    participant CC as ConnectionController
+    participant BR as BluetoothRepositoryImpl
+    participant DS as BluetoothDatasource (BLE or TCP)
+    participant A as ELM327 adapter or SimHub
+    U->>CS: tap scan
+    CS->>CC: scanForDevices()
+    CC->>BR: discoverDevices()
+    BR->>DS: discoverDevices() (scanning)
+    DS-->>BR: device list (TCP: configured endpoint only)
+    U->>CS: pick device and vehicle profile
+    CS->>CC: connectToDevice(address)
+    CC->>BR: connect(address)
+    BR->>DS: connect(address) state connecting
+    DS->>A: open link, 10 s timeout
+    BR->>BR: state initializing
+    loop ATZ, ATE0, ATL0, ATS0, ATSP0 (one command in flight)
+        BR->>DS: send(command)
+        DS->>A: command with CR
+        A-->>DS: response (OK or version string)
+        DS-->>BR: framed response, 10 s timeout each
+        Note over BR: a non-OK response fails connect, and so does a timeout
+    end
+    BR->>BR: state connected, reconnectAttempts reset
+    BR-->>CC: state stream: connected
+    CC-->>CS: UI shows connected device and profile
