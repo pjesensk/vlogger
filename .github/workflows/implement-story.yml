@@ -64,6 +64,9 @@ jobs:
           java-version: '25'
       - uses: subosito/flutter-action@v2
         with:
+          # Pinned to the Flutter that resolved frontend/pubspec.lock: the locked analyzer 7.x (riverpod_generator 2.x)
+          # cannot read the Dart syntax of newer stable SDKs. Change it together with the lockfile.
+          flutter-version: '3.44.6'
           channel: stable
           cache: true
       - name: Install agent dependencies
