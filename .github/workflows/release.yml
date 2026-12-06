@@ -4,6 +4,9 @@ name: Release
 # gates -> next version -> candidate images -> promote + sign -> Git tag + GitHub Release.
 # The tag is created last, so a failed run leaves no tag and no version-tagged image
 # (FR-PROD-013, AC-PROD-013, AC-PROD-014). Registry: GHCR, authenticated with GITHUB_TOKEN.
+# The frontend artifact is chosen by the `artifact` input of a manual run (default and every push: web):
+#   web - Flutter web bundle served by nginx, published as the vlogger-web image (fast; for demonstration and the cluster)
+#   apk - debug-signed Android APK attached to the Release (slow; the final artifact for Android Auto)
 # A manual run releases only from main and only when there are commits since the latest tag (release_version.py);
 # use it after a push that paths-ignore skipped, or to retry a failed or cancelled run.
 
@@ -16,6 +19,12 @@ on:
       - 'agents/**'
       - '.github/**'
   workflow_dispatch:
+    inputs:
+      artifact:
+        description: Frontend artifact to build (web = container image for the cluster, apk = Android package)
+        type: choice
+        options: [web, apk]
+        default: web
 
 concurrency:
   group: release
@@ -46,6 +55,8 @@ jobs:
       tag: ${{ steps.next.outputs.tag }}
       release: ${{ steps.next.outputs.release }}
       image_prefix: ${{ steps.next.outputs.image_prefix }}
+      artifact: ${{ steps.artifact.outputs.artifact }}
+      images: ${{ steps.artifact.outputs.images }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,6 +70,19 @@ jobs:
         run: |
           python3 .github/scripts/release_version.py
           echo "image_prefix=${REGISTRY}/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+      - name: Select the frontend artifact
+        id: artifact
+        env:
+          ARTIFACT: ${{ inputs.artifact || 'web' }}
+        run: |
+          images='{"name":"backend","context":"backend"},{"name":"simhub","context":"simhub"}'
+          case "$ARTIFACT" in
+            web) images="$images,{\"name\":\"web\",\"context\":\"frontend\"}" ;;
+            apk) ;;
+            *) echo "unknown artifact: $ARTIFACT" >&2; exit 1 ;;
+          esac
+          echo "artifact=$ARTIFACT" >> "$GITHUB_OUTPUT"
+          echo "images=[$images]" >> "$GITHUB_OUTPUT"
 
   candidates:
     name: Candidate image (${{ matrix.name }})
@@ -72,11 +96,22 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        include:
-          - { name: backend, context: backend }
-          - { name: simhub, context: simhub }
+        include: ${{ fromJSON(needs.version.outputs.images) }}
     steps:
       - uses: actions/checkout@v4
+      # The web image only copies a prebuilt bundle, so the bundle is built here, before the image.
+      - uses: subosito/flutter-action@v2
+        if: matrix.name == 'web'
+        with:
+          # Pinned to the Flutter that resolved frontend/pubspec.lock (see ci.yml). Change it together with the lockfile.
+          flutter-version: '3.44.6'
+          channel: stable
+          cache: true
+      - name: Build the Flutter web bundle
+        if: matrix.name == 'web'
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: frontend/tool/build_web.sh "$VERSION"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -121,7 +156,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        name: [backend, simhub]
+        include: ${{ fromJSON(needs.version.outputs.images) }}
     steps:
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -151,7 +186,7 @@ jobs:
   apk:
     name: Android APK (debug-signed)
     needs: version
-    if: needs.version.outputs.release == 'true'
+    if: needs.version.outputs.release == 'true' && needs.version.outputs.artifact == 'apk'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -193,6 +228,8 @@ jobs:
   release:
     name: Tag and GitHub Release
     needs: [version, promote, apk]
+    # apk is skipped for the web artifact; a skipped job would otherwise skip this one too.
+    if: ${{ !cancelled() && needs.version.result == 'success' && needs.promote.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.apk.result) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -202,6 +239,7 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       TAG: ${{ needs.version.outputs.tag }}
       PREFIX: ${{ needs.version.outputs.image_prefix }}
+      ARTIFACT: ${{ needs.version.outputs.artifact }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -210,22 +248,36 @@ jobs:
           path: digests
           merge-multiple: true
       - uses: actions/download-artifact@v4
+        if: needs.version.outputs.artifact == 'apk'
         with:
           name: apk
           path: dist
+      - name: Write the image digest manifest
+        run: |
+          mkdir -p dist
+          for file in digests/*.digest; do
+            name="$(basename "$file" .digest)"
+            echo "${name} ${PREFIX}/vlogger-${name}@$(cat "$file")"
+          done | sort > dist/image-digests.txt
+          cat dist/image-digests.txt
       - name: Write the release notes
         run: |
           {
             echo "## VLogger ${VERSION}"
             echo
-            echo "> **Pre-release.** The Android APK is signed with the Gradle *debug* key and is for"
-            echo "> testing only. It is not for distribution until an upload keystore replaces the debug key."
+            if [ "$ARTIFACT" = apk ]; then
+              echo "> **Pre-release.** The Android APK is signed with the Gradle *debug* key and is for"
+              echo "> testing only. It is not for distribution until an upload keystore replaces the debug key."
+            else
+              echo "> **Pre-release.** Frontend artifact: Flutter web demo (\`vlogger-web\` image). It is not the Android"
+              echo "> Auto build; run the Release workflow with \`artifact = apk\` to attach the debug-signed APK."
+            fi
             echo
             echo "### Container images (GHCR)"
             echo
             echo "| Image | Version tag | Digest |"
             echo "| --- | --- | --- |"
-            for name in backend simhub; do
+            for name in $(cut -d" " -f1 dist/image-digests.txt); do
               echo "| \`${PREFIX}/vlogger-${name}\` | \`${VERSION}\` | \`$(cat "digests/${name}.digest")\` |"
             done
             echo
@@ -243,14 +295,18 @@ jobs:
             echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
             echo '```'
             echo
-            echo "### Android APK"
-            echo
-            echo "\`vlogger-${VERSION}.apk\` (debug-signed) with \`vlogger-${VERSION}.apk.sha256\`."
+            if [ "$ARTIFACT" = apk ]; then
+              echo "### Android APK"
+              echo
+              echo "\`vlogger-${VERSION}.apk\` (debug-signed) with \`vlogger-${VERSION}.apk.sha256\`."
+            else
+              echo "### Web demo"
+              echo
+              echo "Run it locally: \`docker run --rm -p 8080:8080 ${PREFIX}/vlogger-web:${VERSION}\`, then open http://localhost:8080."
+              echo "In the cluster, deploy the image as a Deployment with a Service on port 8080 (probe \`/healthz\`)."
+              echo "The app stores data in the browser and cannot reach a Bluetooth or TCP adapter; see the README."
+            fi
           } > release-notes.md
-          {
-            echo "backend ${PREFIX}/vlogger-backend@$(cat digests/backend.digest)"
-            echo "simhub ${PREFIX}/vlogger-simhub@$(cat digests/simhub.digest)"
-          } > dist/image-digests.txt
       - name: Create the tag and the pre-release
         run: |
           gh release create "$TAG" \

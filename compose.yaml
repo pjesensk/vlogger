@@ -98,6 +98,33 @@ services:
       - backend
     restart: unless-stopped
 
+  # Web demo of the Flutter app (static bundle on unprivileged nginx). It joins no network that holds the backend
+  # credentials and has none itself. It is in the `web` profile so that a plain `up --build` does not need the bundle:
+  #   cd frontend && tool/build_web.sh && docker compose --profile web up --build web     (http://localhost:8081)
+  #   VLOGGER_VERSION=X.Y.Z docker compose --profile web up --no-build web               (released image)
+  web:
+    profiles: [web]
+    build:
+      context: ./frontend
+      dockerfile: Containerfile
+      args:
+        VERSION: ${VLOGGER_VERSION:-dev}
+    image: ${VLOGGER_REGISTRY:-ghcr.io/pjesensk}/vlogger-web:${VLOGGER_VERSION:-dev}
+    container_name: vlogger-web
+    user: "101:101"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:8081:8080"
+    networks:
+      - web
+    restart: unless-stopped
+
   # One SimHub instance per vehicle under simhub/vehicles/. The port is published on
   # 127.0.0.1 only; the Android emulator reaches the host at 10.0.2.2:<port>.
   simhub-lada-niva:
@@ -133,6 +160,7 @@ services:
 networks:
   backend:
   simhub:
+  web:
 
 volumes:
   influxdb_data:

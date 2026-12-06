@@ -1,0 +1,4 @@
+# Only the prebuilt web bundle and the nginx configuration belong in the image build context.
+*
+!build/web
+!nginx.conf

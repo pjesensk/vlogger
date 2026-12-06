@@ -6,12 +6,12 @@
 /// Implements: NFR-05 (local cache supports minimum 100 hours of logging)
 library;
 
-import 'dart:io';
-
 import 'package:drift/drift.dart';
-import 'package:drift/native.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:path/path.dart' as p;
+
+// SQLite through dart:ffi on Android, SQLite compiled to WebAssembly in the browser.
+import 'connection/native.dart'
+    if (dart.library.js_interop) 'connection/web.dart'
+    as connection;
 
 part 'app_database.g.dart';
 
@@ -69,7 +69,7 @@ class DtcEvents extends Table {
 
 @DriftDatabase(tables: [Sessions, TelemetryReadings, DtcEvents])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase() : super(_openConnection());
+  AppDatabase() : super(connection.openConnection());
 
   /// For testing — accepts a custom query executor.
   AppDatabase.forTesting(super.e);
@@ -231,16 +231,4 @@ class AppDatabase extends _$AppDatabase {
     }
     return deleted;
   }
-}
-
-// ============================================================================
-// Database Connection Factory
-// ============================================================================
-
-LazyDatabase _openConnection() {
-  return LazyDatabase(() async {
-    final dbFolder = await getApplicationDocumentsDirectory();
-    final file = File(p.join(dbFolder.path, 'vlogger.sqlite'));
-    return NativeDatabase.createInBackground(file);
-  });
 }

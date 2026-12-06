@@ -3,10 +3,9 @@
 /// Implements: FR-505 (backend endpoint configuration)
 library;
 
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 
 import '../../../core/config/app_config.dart';
 import '../../providers/telemetry_providers.dart';
@@ -247,10 +246,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     // Try a health check to the InfluxDB /health endpoint
     try {
       final uri = Uri.parse('$url/health');
-      final client = await HttpClient().getUrl(uri);
-      final response = await client.close();
+      final response = await http.get(uri).timeout(const Duration(seconds: 10));
       final statusCode = response.statusCode;
-      await response.drain<void>();
 
       if (mounted) {
         final success = statusCode >= 200 && statusCode < 300;

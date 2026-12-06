@@ -43,3 +43,7 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Downloaded by tool/fetch_web_assets.sh
+/web/sqlite3.wasm
+/web/drift_worker.js

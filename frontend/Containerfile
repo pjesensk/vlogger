@@ -1,0 +1,22 @@
+# VLogger web demo — static Flutter web bundle served by unprivileged nginx.
+#
+# The bundle is built outside the image (tool/build_web.sh), so the image build takes seconds and the Flutter SDK
+# is not part of the image:
+#   cd frontend && tool/build_web.sh && podman build -f Containerfile --build-arg VERSION=X.Y.Z -t vlogger-web .
+# Runs as a non-root user on port 8080 and works with a read-only root file system when /tmp is writable.
+# No credentials are baked in; the backend endpoint and token are entered in the app's Settings screen.
+
+FROM docker.io/nginxinc/nginx-unprivileged:1.29-alpine
+
+ARG VERSION=dev
+LABEL org.opencontainers.image.title="vlogger-web" \
+      org.opencontainers.image.description="VLogger Flutter web demo (static bundle on nginx)" \
+      org.opencontainers.image.source="https://github.com/pjesensk/vlogger" \
+      org.opencontainers.image.version="${VERSION}"
+
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY build/web/ /usr/share/nginx/html/
+
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=3s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1

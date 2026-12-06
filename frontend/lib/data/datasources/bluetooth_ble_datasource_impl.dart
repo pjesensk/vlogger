@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 import '../../core/utils/elm_response_framer.dart';
@@ -167,7 +167,7 @@ class BluetoothBleDatasourceImpl implements BluetoothDatasource {
       // Request higher MTU for better throughput (default BLE MTU is 23 bytes).
       // Note: requestMtu is Android-only. On macOS/iOS, CoreBluetooth handles
       // MTU negotiation automatically (typically 185-512 bytes).
-      if (Platform.isAndroid) {
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
         await device.requestMtu(512);
       }
 

@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'package:http/http.dart' as http;
 
 import '../../core/config/app_config.dart';
 import '../../domain/entities/telemetry_reading.dart';
@@ -21,7 +21,7 @@ class InfluxDbUploader {
   final String _org;
   final String _bucket;
   final String _token;
-  final HttpClient _client = HttpClient();
+  final http.Client _client = http.Client();
 
   InfluxDbUploader({
     String? baseUrl,
@@ -50,16 +50,16 @@ class InfluxDbUploader {
         '$_baseUrl/api/v2/write?org=$_org&bucket=$_bucket&precision=ns',
       );
 
-      final request = await _client.postUrl(uri);
-      request.headers.set('Content-Type', 'text/plain; charset=utf-8');
-      request.headers.set('Authorization', 'Token $_token');
-      request.write(lineProtocol);
-
-      final response = await request.close();
+      // package:http uses dart:io on Android and the browser's fetch on the web build.
+      final response = await _client.post(
+        uri,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Authorization': 'Token $_token',
+        },
+        body: lineProtocol,
+      );
       final statusCode = response.statusCode;
-
-      // Drain the response body
-      await response.drain<void>();
 
       if (statusCode >= 200 && statusCode < 300) {
         return true;
@@ -68,11 +68,8 @@ class InfluxDbUploader {
         print('[InfluxDB] Upload failed: HTTP $statusCode');
         return false;
       }
-    } on SocketException catch (e) {
+    } on http.ClientException catch (e) {
       print('[InfluxDB] Connection failed: $e');
-      return false;
-    } on HttpException catch (e) {
-      print('[InfluxDB] HTTP error: $e');
       return false;
     } catch (e) {
       print('[InfluxDB] Unexpected error: $e');

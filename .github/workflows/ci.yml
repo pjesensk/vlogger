@@ -113,6 +113,33 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
+  # The web demo image copies a prebuilt Flutter web bundle, so CI proves that the frontend still compiles for the web
+  # and that the image builds (never pushed). release.yml builds the same bundle for the vlogger-web image.
+  web:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: Web bundle and image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          # Pinned to the Flutter that resolved frontend/pubspec.lock (see the gates job). Change it together with the lockfile.
+          flutter-version: '3.44.6'
+          channel: stable
+          cache: true
+      - name: Build the Flutter web bundle
+        run: frontend/tool/build_web.sh
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the image without pushing
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          file: frontend/Containerfile
+          push: false
+          build-args: VERSION=ci-${{ github.sha }}
+
   compose:
     needs: changes
     if: needs.changes.outputs.code == 'true'
