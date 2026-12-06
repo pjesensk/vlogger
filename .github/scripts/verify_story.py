@@ -175,9 +175,30 @@ def ci_result(args):
 
 
 def merged(args):
-    """After an agent pull request closed: when it was merged, tick the verified criteria on the issue and move it to Done."""
+    """After an agent pull request was merged: tick the verified criteria on the issue and move it to Done.
+
+    The pull request is given by number (`--pr`) or found from the commit that the merge pushed to the default branch
+    (`--sha`; merge, squash and rebase merges are all associated with their pull request by the GitHub API).
+    """
     github, jira = io.GitHub(), Jira()
-    pull = github.request("GET", f"/pulls/{args.pr}")
+    if args.pr:
+        numbers = [args.pr]
+    elif args.sha:
+        pulls = github.request("GET", f"/commits/{args.sha}/pulls?per_page=100")
+        numbers = [str(p["number"]) for p in pulls if p.get("merged_at")]
+        if not numbers:
+            print(f"commit {args.sha[:10]} belongs to no merged pull request; nothing to do")
+    else:
+        fail("merged needs --pr or --sha")
+    for number in numbers:
+        merged_pull(github, jira, github.request("GET", f"/pulls/{number}"), args.requirements)
+
+
+def merged_pull(github, jira, pull, requirements):
+    """Move the issue of one merged agent pull request to Done."""
+    if (pull["head"].get("repo") or {}).get("full_name") != github.repo:
+        print(f"pull request #{pull['number']} comes from a fork; nothing to do")
+        return
     key = io.agent_branch_key(pull["head"]["ref"])
     if not key:
         print(f"{pull['head']['ref']} is not an agent branch; nothing to do")
@@ -188,7 +209,7 @@ def merged(args):
     if not move:
         io.jira_comment(jira, key, f"Pull request {pull['html_url']}: {message}.")
         return
-    story = story_issue(jira, key, args.requirements)
+    story = story_issue(jira, key, requirements)
     lines = story.path.read_text(encoding="utf-8").split("\n")
     texts = [c.text for c in common.acceptance_criteria(lines, story.story_id) if c.checked]
     ticked = io.tick_jira_criteria(jira, key, texts)
@@ -212,7 +233,8 @@ def main():
     c.add_argument("--conclusion", required=True)
     c.add_argument("--run-url", default="(unknown run)")
     m = sub.add_parser("merged")
-    m.add_argument("--pr", required=True)
+    m.add_argument("--pr", default="", help="pull request number")
+    m.add_argument("--sha", default="", help="commit pushed to the default branch by the merge")
     m.add_argument("--requirements", default="docs/requirements")
     args = parser.parse_args()
     {"test": test, "ci-result": ci_result, "merged": merged}[args.command](args)
