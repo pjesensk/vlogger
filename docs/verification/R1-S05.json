@@ -1,0 +1,19 @@
+{
+  "story": "R1-S05",
+  "jira": "KAN-10",
+  "acceptance": [
+    {
+      "id": "R1-S05-AC1",
+      "text": "With optional services already down, the app launches; when they become unreachable during capture, a known new reading appears live and can be retrieved after restart.",
+      "status": "implemented",
+      "summary": "I added `frontend/test/integration/optional_service_outage_test.dart`. It has three tests, and all three pass. No production code changed, because capture and storage already did not call the optional services. The test uses a fake ELM327 adapter with synthetic RPM readings, a file-based Drift database, and a loopback HTTP endpoint for the optional upload service. (1) With the upload endpoint down, `HomeScreen` launches and shows the idle state. (2) With the endpoint already down, a known reading (765 rpm) appears on the live stream and is stored. Manual upload returns false, and the reading is still there after the database is closed and reopened. (3) The endpoint is reachable at the start, then stopped mid-capture. The adapter then returns a distinct reading (1726 rpm). It appears live and is stored. The endpoint saw no request during capture. After closing and reopening the database file, both the 765 and 1726 readings can be read back. `flutter analyze` reports 43 issues. The repository's existing files account for all the ones I could read. The output tail I saw doesn't include the new test file, but it only shows the last part of the list.",
+      "checks": [
+        {
+          "name": "optional service outage integration test",
+          "cwd": "frontend",
+          "command": "flutter test test/integration/optional_service_outage_test.dart"
+        }
+      ]
+    }
+  ]
+}
