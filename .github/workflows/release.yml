@@ -1,9 +1,11 @@
 name: Release
 
-# Every push to main (a merged pull request): gates -> next version -> candidate images
-# -> promote + sign -> Git tag + GitHub Release.
+# Every push to main (a merged pull request), or a manual run (Actions > Release > Run workflow, branch main):
+# gates -> next version -> candidate images -> promote + sign -> Git tag + GitHub Release.
 # The tag is created last, so a failed run leaves no tag and no version-tagged image
 # (FR-PROD-013, AC-PROD-013, AC-PROD-014). Registry: GHCR, authenticated with GITHUB_TOKEN.
+# A manual run releases only from main and only when there are commits since the latest tag (release_version.py);
+# use it after a push that paths-ignore skipped, or to retry a failed or cancelled run.
 
 on:
   push:
@@ -13,6 +15,7 @@ on:
       - '**/*.md'
       - 'agents/**'
       - '.github/**'
+  workflow_dispatch:
 
 concurrency:
   group: release
@@ -26,6 +29,8 @@ env:
 
 jobs:
   ci:
+    # A manual run on another branch must not publish images, a tag or a Release; every later job needs this one.
+    if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
@@ -33,6 +38,7 @@ jobs:
   version:
     needs: ci
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     outputs:
@@ -107,6 +113,7 @@ jobs:
     name: Promote and sign (${{ matrix.name }})
     needs: [version, candidates]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
@@ -187,6 +194,7 @@ jobs:
     name: Tag and GitHub Release
     needs: [version, promote, apk]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     env:

@@ -85,10 +85,13 @@ class Workspace:
         return "\n".join(lines[:200]) or "no matches"
 
     def check(self, cwd, command):
+        print(f"  agent check: {cwd}$ {command}", flush=True)
         try:
             result = policy.run_check(self.root, {"name": "agent", "cwd": cwd, "command": command}, timeout=900)
         except RuntimeError as error:
+            print(f"    rejected: {error}", flush=True)
             return f"ERROR: {error}"
+        print(f"    exit {result['exit_code']} in {result['seconds']}s", flush=True)
         return f"exit code {result['exit_code']}\n{result['tail']}"
 
 
@@ -196,11 +199,25 @@ def skill(root, name):
     return (Path(root) / "agents" / "skills" / f"{name}.md").read_text(encoding="utf-8")
 
 
-def context_block(story, story_markdown, architecture, prior, ci_failure=""):
+def previous_attempt(ci_failure="", feedback=""):
+    """What an earlier run left on the pull request: the failed CI jobs and the findings in its description."""
+    if not (ci_failure or feedback):
+        return "FIRST ATTEMPT: no earlier pull request, no CI failure and no review finding."
+    parts = ["THE BRANCH ALREADY HOLDS EARLIER WORK FROM A PREVIOUS RUN. Address every finding below at its root cause and keep "
+             "what already works. Resolve each MAJOR finding about your criterion before you report it as implemented, and "
+             "propose checks that prove the finding is fixed."]
+    if ci_failure:
+        parts.append("CI FAILED ON THE PULL REQUEST:\n" + ci_failure)
+    if feedback:
+        parts.append("FINDINGS FROM THE PULL REQUEST DESCRIPTION (criteria status, quality gates, agent review):\n" + feedback)
+    return "\n\n".join(parts)
+
+
+def context_block(story, story_markdown, architecture, prior, ci_failure="", feedback=""):
     return "\n\n".join([
         f"JIRA ISSUE: {story['key']} ({story['summary']})",
         f"REQUIREMENT {story['document_id']}, STORY {story['story_id']} (source of truth):\n{story_markdown}",
         "SOLUTION ARCHITECTURE:\n" + (architecture or "none approved yet; follow docs/plan.md"),
         "REPORTS FROM CRITERIA ALREADY HANDLED IN THIS RUN:\n" + (json.dumps(prior, indent=2) if prior else "none"),
-        "THE BRANCH ALREADY HOLDS EARLIER WORK. CI FAILED ON IT; FIX THE ROOT CAUSE:\n" + ci_failure if ci_failure else "FIRST ATTEMPT OR CI NOT FAILED: no earlier CI failure.",
+        previous_attempt(ci_failure, feedback),
     ])
