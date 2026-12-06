@@ -270,7 +270,7 @@ The **Delivery status** column follows the code baseline in the Specification ("
 
 **Acceptance criteria**
 - [ ] Given a clean checkout and documented build prerequisites, the build produces a versioned installable artifact that installs on the supported target and opens the telemetry screen with optional services unavailable.
-- [ ] The user sees understandable state feedback, not a blocked or crashed app.
+- [x] The user sees understandable state feedback, not a blocked or crashed app.
 
 **Verification:** versioned offline launch procedure or automated smoke test, recording environment, app version, and result. **Owner:** Developer/DevOps. **Gate:** DG-R1-001 for supported-target acceptance.
 
