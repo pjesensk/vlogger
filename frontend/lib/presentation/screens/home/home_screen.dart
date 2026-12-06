@@ -18,6 +18,10 @@ import '../telemetry/telemetry_screen.dart';
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
+  /// Explains why a feature card is disabled while no adapter is connected.
+  /// The app itself works without any optional service (backend, sync).
+  static const String _connectHint = 'Connect to the adapter to enable';
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final connectionState = ref.watch(connectionControllerProvider);
@@ -52,7 +56,9 @@ class HomeScreen extends ConsumerWidget {
         _FeatureCard(
           icon: Icons.warning_amber,
           title: 'Diagnostics',
-          subtitle: 'Read & clear DTCs',
+          subtitle: state == BtConnectionState.connected
+              ? 'Read & clear DTCs'
+              : _connectHint,
           enabled: state == BtConnectionState.connected,
           onTap: () => Navigator.of(
             context,
@@ -61,7 +67,9 @@ class HomeScreen extends ConsumerWidget {
         _FeatureCard(
           icon: Icons.speed,
           title: 'Telemetry',
-          subtitle: 'Live data & logging',
+          subtitle: state == BtConnectionState.connected
+              ? 'Live data & logging'
+              : _connectHint,
           enabled: state == BtConnectionState.connected,
           onTap: () => Navigator.of(
             context,

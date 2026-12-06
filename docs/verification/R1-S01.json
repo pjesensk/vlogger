@@ -1,0 +1,26 @@
+{
+  "story": "R1-S01",
+  "jira": "KAN-6",
+  "acceptance": [
+    {
+      "id": "R1-S01-AC1",
+      "text": "Given a clean checkout and documented build prerequisites, the build produces a versioned installable artifact that installs on the supported target and opens the telemetry screen with optional services unavailable.",
+      "status": "blocked",
+      "summary": "I changed nothing. The criterion requires the build artifact to install on the supported target and open the telemetry screen there. The supported target is not decided. `main.dart` already opens `HomeScreen` with no optional-service call, and `widget_test.dart` covers that. The release workflow already builds a debug-signed, versioned APK. Neither shows that the artifact installs and launches on a supported target. I can't install anything or record a launch on a device with the tools I have. Writing instructions or a launch record that claims target acceptance would invent the target.",
+      "reason": "Design gate DG-R1-001 (supported Android surface and device or deployment criteria) is open. The story and the architecture both name it as the gate for supported-target acceptance. A real install and launch check on that target also needs a device, which I don't have."
+    },
+    {
+      "id": "R1-S01-AC2",
+      "text": "The user sees understandable state feedback, not a blocked or crashed app.",
+      "status": "implemented",
+      "summary": "The Home screen already opens without any optional-service call. Before this change, the Diagnostics and Telemetry cards were greyed out when no adapter was connected, and they still showed the normal subtitles ('Read & clear DTCs', 'Live data & logging'). Nothing told the user why they were disabled. When the adapter is not connected, both cards now show 'Connect to the adapter to enable'. The connection card already shows 'Tap to connect'. The normal subtitles come back once the adapter is connected. Sessions and Settings stay usable offline. I updated test/widget_test.dart with two tests. The first checks that the disabled cards show the hint and that the app launches without an exception. The second checks that tapping a disabled card neither navigates nor crashes. Those tests fail if the hint is removed. All 3 tests in widget_test.dart pass. `flutter analyze` exits 1 with 42 info-level issues. The ones shown are in files I did not touch. I did not check the rest of the list.",
+      "checks": [
+        {
+          "name": "Home screen offline state feedback",
+          "cwd": "frontend",
+          "command": "flutter test test/widget_test.dart"
+        }
+      ]
+    }
+  ]
+}
