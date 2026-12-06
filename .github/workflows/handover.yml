@@ -1,0 +1,174 @@
+name: Handover to GitOps
+
+# After CI passed on a pull request: build and push the images the preview runs, then hand the pull request over to the GitOps
+# repository, which deploys it with Argo CD, has its agents write and run the functional tests and the deployment change, and
+# reports back (a comment and the commit status software-factory/verify here, a comment on the Jira ticket, a pull request with
+# the chart change in the GitOps repository).
+#
+#   pull_request -> ci.yml -> (green) -> this workflow: images -> repository_dispatch "vlogger-devops-and-tests" {pr, sha, jira} -> GitOps
+#
+# Trigger: workflow_run of CI. It runs from the default branch and only builds the commit CI tested, so a pull request cannot
+# change this workflow. Same-repository, non-draft pull requests only: code from a fork is never built with a write token or
+# deployed. A manual run (workflow_dispatch) with a pull request number re-runs the handover for its current head.
+#
+# The Jira ticket: the key in the agent branch name (agent/<key>-<slug>, as implement-story.yml names it), else a
+# `Jira-Issue: <key>` line in the pull request body, else the first key in the title. Without one, the GitOps side works on the
+# pull request text alone.
+#
+# Settings: variable GITOPS_REPO (owner/name of the GitOps repository) and the GitHub App of the platform (the one the GitOps
+# side uses), installed on both repositories: variable APP_ID and secret APP_PRIVATE_KEY. The job mints a token limited to the
+# GitOps repository (repository_dispatch needs Contents: write; GITHUB_TOKEN cannot reach another repository). Without them only
+# the images are pushed.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: handover-${{ github.event.workflow_run.head_branch || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  resolve:
+    name: Pull request, commit and Jira ticket
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.event == 'pull_request'
+          && github.event.workflow_run.head_repository.full_name == github.repository)
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.pr.outputs.pr }}
+      sha: ${{ steps.pr.outputs.sha }}
+      jira: ${{ steps.pr.outputs.jira }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+      RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      INPUT_PR: ${{ inputs.pr }}
+    steps:
+      - id: pr
+        run: |
+          if [ -n "$INPUT_PR" ]; then
+            [[ "$INPUT_PR" =~ ^[1-9][0-9]*$ ]] || { echo "::error::pr must be a number"; exit 1; }
+            pr_json="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$INPUT_PR")"
+          else
+            pr_json="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:${RUN_BRANCH}" --jq '.[0] // empty')"
+          fi
+          [ -n "$pr_json" ] || { echo "::notice::no open pull request for this CI run; nothing to hand over"; exit 0; }
+          python3 - "$pr_json" <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re, sys
+          p = json.loads(sys.argv[1])
+          key = re.compile(r"\b([A-Z][A-Z0-9]+-[1-9][0-9]*)\b")
+          if p["state"] != "open" or p["draft"] or p["head"]["repo"]["full_name"] != os.environ["GITHUB_REPOSITORY"]:
+              print("::notice::closed, draft or fork pull request: not handed over", file=sys.stderr)
+              sys.exit(0)
+          sha = p["head"]["sha"]
+          run_sha = os.environ.get("RUN_SHA") or sha
+          if sha != run_sha:
+              print(f"::notice::CI tested {run_sha[:10]} but the head is now {sha[:10]}: its own CI run hands it over", file=sys.stderr)
+              sys.exit(0)
+          branch = re.fullmatch(r"agent/([a-z][a-z0-9]*-[1-9][0-9]*)-.*", p["head"]["ref"])
+          body = re.search(r"^Jira-Issue:\s*([A-Z][A-Z0-9]+-[1-9][0-9]*)\s*$", p.get("body") or "", re.M)
+          title = key.search(p.get("title") or "")
+          jira = (branch.group(1).upper() if branch else None) or (body and body.group(1)) or (title and title.group(1)) or ""
+          print(f"pr={p['number']}\nsha={sha}\njira={jira}")
+          PY
+
+  images:
+    name: Image (${{ matrix.name }})
+    needs: resolve
+    if: needs.resolve.outputs.sha != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          # The preview runs the backend of the pull request head (tag = head SHA, which the GitOps ApplicationSet reads).
+          - { name: backend, context: backend }
+    env:
+      SHA: ${{ needs.resolve.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+      - id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vlogger-${{ matrix.name }}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.context }}/Containerfile
+          push: true
+          tags: ${{ steps.image.outputs.name }}:${{ env.SHA }}
+          build-args: VERSION=pr-${{ env.SHA }}
+          labels: org.opencontainers.image.revision=${{ env.SHA }}
+          provenance: false
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  dispatch:
+    name: Hand over to the GitOps repository
+    needs: [resolve, images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      GOPS: ${{ vars.GITOPS_REPO }}
+      APP_ID: ${{ vars.APP_ID }}
+      APP_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+      PR: ${{ needs.resolve.outputs.pr }}
+      SHA: ${{ needs.resolve.outputs.sha }}
+      JIRA: ${{ needs.resolve.outputs.jira }}
+    steps:
+      - id: configured
+        run: |
+          if [ -z "$APP_ID" ] || [ -z "$APP_KEY" ] || [ -z "$GOPS" ]; then
+            echo "::notice::APP_ID, APP_PRIVATE_KEY or GITOPS_REPO is not set: images are pushed, nothing is verified."
+          elif [[ ! "$GOPS" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::GITOPS_REPO must be owner/name"; exit 1
+          else
+            # expressions have no split(), and the GitOps repository may belong to another owner than this one
+            { echo "ok=true"; echo "owner=${GOPS%%/*}"; echo "name=${GOPS#*/}"; } >> "$GITHUB_OUTPUT"
+          fi
+      - id: app
+        if: steps.configured.outputs.ok == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ steps.configured.outputs.owner }}
+          repositories: ${{ steps.configured.outputs.name }}
+          permission-contents: write
+      - name: Dispatch verify
+        if: steps.configured.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          gh api "repos/$GOPS/dispatches" --method POST -f event_type=vlogger-devops-and-tests \
+            -F "client_payload[pr]=$PR" -f "client_payload[sha]=$SHA" -f "client_payload[jira]=$JIRA"
+          echo "Handed over PR #$PR at ${SHA:0:10}${JIRA:+ (Jira $JIRA)} to $GOPS"

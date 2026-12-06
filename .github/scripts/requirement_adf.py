@@ -186,3 +186,26 @@ def keep_done(new, old):
 
     walk(new)
     return changed
+
+
+# The GitOps verification adds a platform checklist to an issue whose register section has none yet, followed by this note
+# (the text must equal ADDED_NOTE in the GitOps repository's agents/orchestrator/src/factory_agent/tools/jira.py).
+PIPELINE_NOTE = "Added by the GitOps verification (no platform acceptance criteria in the register yet). Ticked by successful runs."
+
+
+def keep_pipeline_platform(new, old):
+    """Carry the platform checklist the GitOps pipeline added (label, checklist, note) from `old` into `new` when the register
+    has no platform list of its own, so a synchronization does not delete it or its ticks. Inserted before the provenance
+    paragraph. Returns True when it was carried over. A register list, once written, replaces it on the next run."""
+    blocks = (old or {}).get("content") or []
+    for i in range(len(blocks) - 2):
+        label, checklist, note = blocks[i], blocks[i + 1], blocks[i + 2]
+        if (normal(plain(note)) == normal(PIPELINE_NOTE) and checklist.get("type") == "taskList"
+                and normal(plain(label)).rstrip(":") == "platform acceptance criteria"):
+            if any(normal(plain(b)).rstrip(":") == "platform acceptance criteria" for b in new.get("content", [])):
+                return False
+            content = new.setdefault("content", [])
+            at = len(content) - 1 if content and "Generated from the requirements register" in plain(content[-1]) else len(content)
+            content[at:at] = [label, checklist, note]
+            return True
+    return False

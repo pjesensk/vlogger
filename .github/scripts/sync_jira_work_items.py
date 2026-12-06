@@ -120,6 +120,15 @@ def section_problems(text, expected_key=None, expected_id=None):
             problems.append(f"{item_id} has no '{'####' if role == 'feature' else '#####'} {item_id} — <summary>' section")
         elif not register.criteria(sections[item_id][1]):
             problems.append(f"{item_id} has no '**Acceptance criteria**' checklist ('- [ ] ...' items directly below it)")
+    return problems + platform_problems(text)
+
+
+def platform_problems(text):
+    """Problems of the optional platform checklist: when a section has one, it must have items. Developers never read it."""
+    problems = []
+    for item_id, (_, body) in register.item_sections(text).items():
+        if register.PLATFORM_HEADING in body and not register.platform_criteria(body):
+            problems.append(f"{item_id}: '{register.PLATFORM_HEADING}' has no '- [ ] ...' items below it")
     return problems
 
 
@@ -360,6 +369,7 @@ def refresh_issue(jira, key, summary, description, labels, parent_key=None):
     old = current.get("description")
     if old:
         adf.keep_done(description, old)
+        adf.keep_pipeline_platform(description, old)  # a platform list the GitOps verification added survives the sync
     if not old or adf.outline(old) != adf.outline(description):
         update["description"] = description
     if set(labels) - set(current.get("labels", [])):

@@ -2,7 +2,8 @@
 """Jira status rules of the Story delivery flow (steps 3a and 3b). Pure functions: no network, no LLM.
 
     To Do / In Progress --implement-story.yml, every criterion implemented and tested, gates green--> Quality Gate
-    Quality Gate        --ci.yml succeeds on the current head of the ready (non-draft) pull request--> Ready for Release
+    Quality Gate        --ci.yml succeeds on the current head of the ready (non-draft) pull request, and, when the GitOps
+                          verification is configured, the commit status software-factory/verify is success--> Ready for Release
     Ready for Release   --pull request merged--> Done
     CI fails            --> the Story stays in Quality Gate; re-running implement-story.yml updates the same pull request
 
@@ -16,6 +17,8 @@ CLOSED_NAMES = frozenset({"done", "closed", "resolved", "cancelled", "canceled",
 CI_VERDICTS = frozenset({"success", "failure", "timed_out", "startup_failure", "action_required"})
 
 IGNORE, STAY, READY_FOR_RELEASE = "ignore", "stay", "ready-for-release"
+# The commit status the GitOps pipeline sets on the pull request head (agents, Argo CD preview, functional tests).
+VERIFY_CONTEXT = "software-factory/verify"
 
 
 def implementation_refusal(status_name, category):
@@ -44,8 +47,11 @@ def ready_for_quality_gate(criteria, reports, gates_passed):
     return bool(gates_passed) and bool(criteria) and all(c.checked or c.id in implemented for c in criteria)
 
 
-def ci_transition(key, jira_status, conclusion, pull, run_head_sha):
-    """(action, message) for a completed CI run on an agent branch; action is IGNORE, STAY or READY_FOR_RELEASE."""
+def ci_transition(key, jira_status, conclusion, pull, run_head_sha, verify=None):
+    """(action, message) for a completed CI run on an agent branch; action is IGNORE, STAY or READY_FOR_RELEASE.
+
+    verify is the state of the commit status software-factory/verify on the head ("success", "failure", "error", "pending" or
+    "" when the pipeline has not reported yet), or None when the GitOps verification is not configured: then CI alone decides."""
     if pull is None:
         return IGNORE, "no open pull request for the branch"
     if f"Jira-Issue: {key}" not in (pull.get("body") or ""):
@@ -64,7 +70,11 @@ def ci_transition(key, jira_status, conclusion, pull, run_head_sha):
         return STAY, f"CI passed, but the pull request is a draft (not every criterion is implemented); the issue stays {jira_status}"
     if name != "quality gate":
         return STAY, f"CI passed, but the issue is {jira_status}, not Quality Gate; implement-story.yml has not completed the Story"
-    return READY_FOR_RELEASE, "CI passed on the current head of the pull request"
+    if verify is not None and verify != "success":
+        waiting = "has not reported yet" if verify in ("", "pending") else f"is {verify}"
+        return STAY, (f"CI passed, but the GitOps verification ({VERIFY_CONTEXT}) {waiting}; the issue stays {jira_status}. "
+                      "It moves to Ready for Release when the status is success")
+    return READY_FOR_RELEASE, "CI passed" + (" and the GitOps verification succeeded" if verify else "") + " on the current head of the pull request"
 
 
 def merge_transition(key, jira_status, pull):

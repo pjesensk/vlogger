@@ -40,6 +40,19 @@
 | --- | --- | --- | --- | --- |
 | AC-<ID>-001 | <precondition> | <action> | <observable result> | <test/procedure> |
 
+Acceptance criteria are the developer's list. The developer agents implement and test them in the repository.
+
+### Platform acceptance criteria (optional, per Story)
+
+Criteria that only the platform's end-to-end pipeline can prove: the change deploys on Argo CD as a preview, and the functional
+tests pass against it. The developer agents never read this list and it never blocks Quality Gate. The pipeline ticks each item
+after a successful run, in Jira. Write it in the Story's own section as a checklist:
+
+**Platform acceptance criteria**
+- [ ] <observable behaviour of the deployed preview, e.g. GET /api/v1/telemetry/{id}/summary returns min, max and avg>
+
+Keep the two lists apart: a criterion that needs a person, a device or a design decision is an open gate, not a platform criterion.
+
 ## Edge cases and failure states
 
 | ID | Condition | Required behavior |

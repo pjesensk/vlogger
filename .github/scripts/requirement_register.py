@@ -13,6 +13,9 @@ from pathlib import Path
 MARKER_LINE = re.compile(r"\*\*Jira requirement:\*\*\s*`?([A-Z][A-Z0-9]+-\d+)`?.*")
 ITEM_HEADING = re.compile(r"#{4,5} (\S+) [—–-] (.+)")
 CRITERIA_HEADING = "**Acceptance criteria**"
+# Platform criteria: proved by the platform's end-to-end pipeline (deployment on Argo CD, functional tests against the preview),
+# not by the developer agents. Read separately: the developer scripts never see them, so they can never block Quality Gate.
+PLATFORM_HEADING = "**Platform acceptance criteria**"
 CHECKBOX = re.compile(r"- \[( |x)\] (.+)")
 SPECIFICATION_CHECKBOX = "Proxy Product Owner approval for Jira work-item decomposition"
 BACKLOG_CHECKBOX = "Proxy Product Owner approves this Jira batch for creation"
@@ -143,6 +146,20 @@ def criteria(body):
     """[(checked, text)] of the `**Acceptance criteria**` list of an item body, read as story_common reads it."""
     lines = body.split("\n")
     heading = next((i for i, line in enumerate(lines) if line.strip() == CRITERIA_HEADING), None)
+    result = []
+    for line in lines[heading + 1:] if heading is not None else []:
+        match = CHECKBOX.fullmatch(line)
+        if match:
+            result.append((match.group(1) == "x", match.group(2)))
+        elif line.strip() or result:
+            break
+    return result
+
+
+def platform_criteria(body):
+    """[(checked, text)] of the `**Platform acceptance criteria**` list of an item body; [] when the item has none."""
+    lines = body.split("\n")
+    heading = next((i for i, line in enumerate(lines) if line.strip() == PLATFORM_HEADING), None)
     result = []
     for line in lines[heading + 1:] if heading is not None else []:
         match = CHECKBOX.fullmatch(line)

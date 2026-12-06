@@ -44,6 +44,10 @@ These rules apply to every agent, human, and script that drafts or creates Jira 
 2. Create one Feature (or the project’s equivalent) for the customer capability. Create Stories only for independently reviewable, user-valuable increments. Include a release/readiness Story when the specification requires operational evidence.
 3. Keep a Story deliverable in one focused merge request where practical. Split cross-module or approval-gated work into ordered stories; do not create placeholder technical tasks as stories. An architecture decision is a blocker or separately typed decision record, never a fabricated implementation Story.
 4. For each item, include: a `Delivery status` line stating what is already in code (with file/test evidence) and what remains, objective, scope, exclusions, requirement/AC traceability, acceptance criteria, dependencies/blockers, verification evidence, confirmed repository references, proposed priority, estimate, labels, and ownership.
+   - Acceptance criteria are the developer's `**Acceptance criteria**` list. Add a `**Platform acceptance criteria**` list only for
+     behaviour that the platform's end-to-end pipeline proves on a deployed preview (an endpoint answers, a value is returned, a page
+     or route serves). The developer agents never read that list, and the pipeline ticks each platform item after a successful run.
+     Never put a criterion that needs a device, a person or a design decision in either list: it is an open gate.
 5. Mark unresolved Android target, CAN transport, CAN profile, and synchronization contract choices as blocked design-gate work. Never invent a selected protocol, OEM mapping, ASIL, or release claim.
 6. Produce a sizing rationale, a creation-order table, a field-mapping manifest, complete Jira bodies using `templates/jira-work-item-draft-template.md`, and exact credential-safe discovery, duplicate-check, create, and verification commands.
 7. Stop for explicit Proxy Product Owner approval. A draft-only request ends here.

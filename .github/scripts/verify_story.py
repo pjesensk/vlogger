@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -152,8 +153,25 @@ def story_issue(jira, key, requirements):
     return common.resolve_story(Path(requirements), labels)
 
 
+def latest_ci_conclusion(github, head_sha):
+    """Conclusion of the latest completed ci.yml run for this commit, or "" when there is none (the status event has no CI run)."""
+    runs = github.request("GET", f"/actions/workflows/ci.yml/runs?head_sha={head_sha}&per_page=10").get("workflow_runs", [])
+    done = [r for r in runs if r.get("status") == "completed"]
+    return done[0].get("conclusion") or "" if done else ""
+
+
+def verify_state(github, head_sha):
+    """State of software-factory/verify on the commit ("" when the GitOps pipeline has not set it), or None when the GitOps
+    verification is not configured (no GITOPS_REPO variable): then CI alone decides, as before."""
+    if not os.environ.get("GITOPS_REPO"):
+        return None
+    statuses = github.request("GET", f"/commits/{head_sha}/status").get("statuses", [])
+    return next((s["state"] for s in statuses if s["context"] == flow.VERIFY_CONTEXT), "")
+
+
 def ci_result(args):
-    """After a CI run on an agent branch: Quality Gate -> Ready for Release on success; otherwise the issue stays."""
+    """After a CI run (or a verify status) on an agent branch: Quality Gate -> Ready for Release when CI passed and, when the
+    GitOps verification is configured, software-factory/verify is success; otherwise the issue stays."""
     key = io.agent_branch_key(args.branch)
     if not key:
         print(f"{args.branch} is not an agent branch; nothing to do")
@@ -161,11 +179,12 @@ def ci_result(args):
     github, jira = io.GitHub(), Jira()
     status, _ = io.jira_status(jira, key)
     pull = io.pull_for_branch(github, args.branch)
-    action, message = flow.ci_transition(key, status, args.conclusion, pull, args.head_sha)
+    conclusion = args.conclusion or latest_ci_conclusion(github, args.head_sha)
+    action, message = flow.ci_transition(key, status, conclusion, pull, args.head_sha, verify_state(github, args.head_sha))
     print(f"{key} ({status}): {action}: {message}")
     if action == flow.IGNORE:
         return
-    note = f"CI {args.conclusion} on {pull['html_url']} ({args.head_sha[:10]}): {message}. Run: {args.run_url}"
+    note = f"CI {conclusion} on {pull['html_url']} ({args.head_sha[:10]}): {message}. Run: {args.run_url}"
     io.jira_comment(jira, key, note)
     if action == flow.READY_FOR_RELEASE:
         io.move_to(jira, key, io.READY_FOR_RELEASE)
@@ -230,7 +249,7 @@ def main():
     c = sub.add_parser("ci-result")
     c.add_argument("--branch", required=True)
     c.add_argument("--head-sha", required=True)
-    c.add_argument("--conclusion", required=True)
+    c.add_argument("--conclusion", default="", help="CI conclusion; empty: look up the latest ci.yml run of the commit")
     c.add_argument("--run-url", default="(unknown run)")
     m = sub.add_parser("merged")
     m.add_argument("--pr", default="", help="pull request number")
