@@ -29,6 +29,21 @@
   - Never bypass them by creating or transitioning Jira issues by hand.
 - Product requirements live as `## ` sections in Markdown files directly under `docs/requirements/` (no per-requirement folders; automation discovers them generically); the workflow guide is `docs/agentic-sdlc.md`.
 
+## Definition of Done
+
+A Story is done when all of these hold:
+
+1. Every developer acceptance criterion is implemented with a test that fails if the behaviour is removed, and `./quality-gates.sh`
+   passes for each changed component (the Developer agent and `ci.yml` check this).
+2. For a Story that changes the backend, the GitOps pipeline reports `software-factory/verify` as `success` on the pull request
+   head: the devops agent's deployment change is deployed on Argo CD as a preview and is healthy, and the functional tests
+   written by the tests agent pass against it. The Developer agent neither writes the deployment nor the functional tests; the
+   platform's agents do. A Story without backend behaviour needs no preview.
+3. The pull request is merged. Jira follows by itself: Quality Gate, Ready for Release (CI and the verification passed), Done.
+
+The pipeline records criterion 2 on the Jira ticket as platform acceptance criteria. Only behaviour specific to a Story is written
+into its `**Platform acceptance criteria**` list when it is drafted.
+
 ## Safety and interface rules
 
 - Do not claim OEM frame mappings, ISO 26262 compliance, or an ASIL without supporting evidence and an approved assessment.

@@ -44,9 +44,11 @@ Acceptance criteria are the developer's list. The developer agents implement and
 
 ### Platform acceptance criteria (optional, per Story)
 
-Criteria that only the platform's end-to-end pipeline can prove: the change deploys on Argo CD as a preview, and the functional
-tests pass against it. The developer agents never read this list and it never blocks Quality Gate. The pipeline ticks each item
-after a successful run, in Jira. Write it in the Story's own section as a checklist:
+Criteria specific to this Story that only the platform's end-to-end pipeline can prove, by calling the backend deployed as a
+preview on Argo CD. The developer agents never read this list and it never blocks Quality Gate. The pipeline ticks each item
+after a successful run, in Jira. Do not list the generic gates ("deploys on Argo CD", "the preview is healthy", "the functional
+tests pass"): they apply to every backend Story and are in the Definition of Done (`AGENTS.md`); the pipeline records them itself.
+Write the list in the Story's own section as a checklist:
 
 **Platform acceptance criteria**
 - [ ] <observable behaviour of the deployed preview, e.g. GET /api/v1/telemetry/{id}/summary returns min, max and avg>

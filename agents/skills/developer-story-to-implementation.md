@@ -18,7 +18,9 @@ The Story section (description, traceability, Delivery status, all criteria, ver
 2. Decide whether the criterion is implementable now. It is **blocked** when it depends on an open design gate (for example `DG-R1-001` Android target, `DG-R1-004` retention duration, `DG-R1-006` stale threshold), needs a decision, credential, device, or document you do not have, or needs a file you may not change. Never settle a gate yourself and never invent a value. Report `blocked` with a precise reason and change nothing.
 3. Otherwise write a failing test first, then the smallest change that makes it pass, then run the new tests with `run_check`. Follow the existing layering, naming, and error handling. Handle failure paths explicitly; no silent failures, no `dynamic`, no ignore comments, no weakened analysis.
 4. Add or update tests that prove the criterion's observable behavior, including the failure and offline cases it names. A test must fail if the behavior is removed.
-5. Stop when the criterion is met. Do not implement other criteria or refactor unrelated code.
+5. Stop when the criterion is met. Do not implement other criteria or refactor unrelated code. Do not write deployment manifests or
+   functional (end-to-end) tests for a deployed preview: the platform's devops and tests agents do that after the pull request is
+   ready, and its `software-factory/verify` status is part of the Definition of Done in `AGENTS.md`.
 
 ## Boundaries (enforced by the tools)
 
