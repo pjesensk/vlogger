@@ -7,7 +7,9 @@ name: Story status
 #   verify-status  status event of software-factory/verify (set by the GitOps pipeline: agents, Argo CD preview, functional
 #              tests): the same move, once CI passed and that status is success. With the repository variable GITOPS_REPO set,
 #              Ready for Release needs both; without it CI alone decides, as before.
-#   merged     pull_request_target, closed: when the pull request was merged, the issue moves to Done.
+#   merged     push to main: the pull request that the pushed commit belongs to (merge, squash and rebase merges alike)
+#              is looked up through the GitHub API; when it is a merged agent pull request, the issue moves to Done.
+#              A push trigger is used instead of pull_request_target, which GitHub restricts on public repositories.
 # Neither job executes pull-request code: both check out only the default branch and use the Jira token.
 
 on:
@@ -15,8 +17,7 @@ on:
     workflows: [CI]
     types: [completed]
   status:  # runs on the default branch, whatever commit got the status
-  pull_request_target:
-    types: [closed]
+  push:
     branches: [main]
 
 permissions:
@@ -97,11 +98,7 @@ jobs:
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
   merged:
-    if: >-
-      github.event_name == 'pull_request_target'
-      && github.event.pull_request.merged == true
-      && startsWith(github.event.pull_request.head.ref, 'agent/')
-      && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
