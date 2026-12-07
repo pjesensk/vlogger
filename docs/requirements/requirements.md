@@ -395,3 +395,407 @@ Create the confirmed Feature first and link it to `KAN-4`. Then create the Stori
 
 - [ ] Proxy Product Owner approves this Jira batch for creation.
 - Approver: _pending_ · Date: _pending_ · Jira schema checked: by the workflow at run time · Creation/verification evidence: the workflow log after merge
+
+## Req. 2 — Automatic vehicle-specific AI health check
+
+**Jira requirement:** KAN-14
+
+### Business requirement
+
+**Source:** Jira `KAN-14` — "Req-2 — Automatic vehicle-specific AI health check". The ticket summary, description and Business Owner comments are the source of truth. No Business Owner comments were recorded.
+**Owner:** Business Owner
+**Status:** Intake baseline
+
+#### Summary
+
+As a Business Owner, I want the dashboard to automatically show an AI-powered, vehicle-specific health assessment when a vehicle is selected, so that drivers can quickly understand potential concerns in their recorded telemetry and see prioritized recommendations without manually starting a Health Check.
+
+#### Business description
+
+Vehicle owners need an immediate, vehicle-specific assessment of recorded telemetry whenever they select a vehicle in the dashboard. The current Health Check Quick Insight requires a manual click and presents the result in the general AI chat area, making the vehicle's health state less visible and requiring an unnecessary interaction.
+
+Replace that action with a dedicated Vehicle Health Check widget or section. When a user selects a vehicle, the dashboard automatically requests an AI-assisted health assessment using only stored telemetry associated with that selected vehicle. The widget clearly communicates that analysis is in progress, then presents a readable health assessment and prioritized, actionable recommendations.
+
+The capability is an informational analysis of recorded telemetry. It does not diagnose a vehicle, replace a qualified technician, provide safety-critical advice, or represent operational health of backend services.
+
+#### Scope (as supplied)
+
+- Remove the Health Check button from the dashboard's Quick Insights section.
+- Add a dedicated dashboard widget or section for the selected vehicle's health assessment.
+- Automatically start a health-check analysis:
+  - when the dashboard has an initially selected vehicle, and
+  - whenever the user changes the selected vehicle.
+- Use the selected vehicle identifier when retrieving stored telemetry and generating the assessment.
+- Show a visible loading state while analysis is running.
+- Show a readable assessment after a successful analysis, including:
+  - a clear overall health status or assessment;
+  - telemetry-backed findings where data permits; and
+  - prioritized immediate recommendations.
+- Provide clear empty-data, incomplete-data, and analysis-unavailable states.
+- Preserve the general AI question-and-answer capability and the other Quick Insight actions.
+
+#### Out of scope (as supplied)
+
+- Diagnosing faults, guaranteeing vehicle roadworthiness, or providing emergency/safety-critical instructions.
+- Changing frontend acquisition, local persistence, synchronization, InfluxDB record schema, vehicle-profile definitions, or CAN transport.
+- Introducing a new telemetry ingestion contract.
+- Changing vehicle selection behavior beyond initiating the health analysis.
+- Replacing the existing free-form AI chat experience.
+- Adding cross-vehicle comparison or fleet-level health analysis.
+- Presenting /api/v1/telemetry/health service-health information as vehicle health.
+- Persisting, caching, or historically trending health assessments unless separately specified.
+
+#### Supplied acceptance criteria
+
+1. Removal of the manual action. Given the dashboard is displayed, when a user views the Quick Insights actions, then no Health Check action is available there, while the unrelated Quick Insight actions remain available.
+2. Dedicated health presentation. Given the dashboard has a selected vehicle, when the page is rendered, then it contains a dedicated, clearly labeled Vehicle Health Check widget or section distinct from the general AI chat response area.
+3. Automatic analysis on initial selection. Given the dashboard loads with a selected vehicle, when the initial vehicle selection is available, then the dashboard automatically starts a health assessment for that vehicle without requiring a Quick Insight click, typed question, or other user action.
+4. Automatic analysis after vehicle change. Given the user changes the selected vehicle, when the new selection is made, then the dashboard starts a health assessment for the newly selected vehicle and updates the health widget for that selection.
+5. Selected-vehicle isolation. Given stored telemetry exists for two or more vehicles, when a health assessment is requested for one selected vehicle, then the analysis uses telemetry for that vehicle only and the displayed result identifies or is associated with the selected vehicle.
+6. Loading feedback. Given a health assessment request is in progress, when the user views the health widget, then it visibly communicates that vehicle telemetry is being analyzed and does not present a prior vehicle's result as the current selected vehicle's assessment.
+7. Readable successful assessment. Given sufficient stored telemetry and a successful AI analysis, when the analysis completes, then the health widget presents a readable overall health assessment and immediate recommendations, with findings expressed in user-understandable language.
+8. Prioritized recommendations. Given the analysis identifies anomalies or concerns, when the assessment is displayed, then recommendations are prioritized so the user can distinguish more urgent follow-up from lower-priority monitoring or maintenance suggestions.
+9. No stored telemetry. Given the selected vehicle has no stored telemetry usable for analysis, when the automatic health check runs, then the widget states that a health assessment cannot yet be produced because there is insufficient vehicle data; it does not show a healthy result or fabricate recommendations.
+10. Incomplete telemetry. Given the selected vehicle has partial or insufficient telemetry for a complete assessment, when the automatic health check runs, then the widget clearly identifies the assessment as limited or incomplete and distinguishes available findings from unavailable conclusions.
+11. AI-analysis failure or unavailability. Given telemetry remains accessible but the AI analysis service, model provider, or health-analysis request is unavailable or fails, when the automatic health check runs, then the widget shows a clear non-diagnostic unavailable/error state; the dashboard's telemetry display, vehicle selector, general AI chat UI, and non-health Quick Insights remain usable.
+12. Rapid selection changes. Given a user selects another vehicle before a prior health assessment completes, when earlier and later requests complete in any order, then the health widget displays only the outcome associated with the currently selected vehicle.
+13. Health terminology boundary. Given the widget presents an assessment, when a user reads its title, status, or error messages, then it is clearly described as vehicle telemetry health analysis and is not conflated with application, backend, database, or service health.
+
+### Specification
+
+**Status:** Draft. Needs Proxy Product Owner approval. Unresolved design gates remain open and this status does not approve them.  
+**Source:** Jira `KAN-14` (Business requirement section above; source ID `req-2`) · **Owner:** Proxy Product Owner · **Business sponsor:** Business Owner · **Created:** 2026-12-05 · **Last reviewed:** 2026-12-05
+
+#### Product outcome
+
+When a user selects a vehicle on the web dashboard, a dedicated Vehicle Health Check widget starts an AI-assisted analysis of that vehicle's stored telemetry. It shows that the analysis is running, then shows an overall assessment, telemetry-backed findings, and prioritized recommendations. It also shows distinct, honest states when there is no data, only partial data, or the analysis is unavailable. The result is informational. It is never a diagnosis, a safety instruction, or a statement about the health of the application or its backend services.
+
+**Success measure:** for each vehicle that has stored telemetry, the dashboard shows an assessment for the selected vehicle only, with no click. A vehicle with no, partial, or unanalysable telemetry never shows a healthy result or made-up recommendations. The telemetry table, vehicle selector, AI chat and the other Quick Insights stay usable throughout.
+
+#### Stakeholders and user stories
+
+| Role | Need |
+| --- | --- |
+| Vehicle owner / driver | See at once, on selecting a vehicle, what concerns exist in the recorded telemetry and what to follow up first, without extra clicks. |
+| Business Owner | Replace the manual Health Check with an automatic, vehicle-specific, clearly bounded assessment. |
+| Proxy Product Owner | Approve scope, gates, wording boundaries and evidence. |
+| Tester | Verify isolation, state handling and race behavior with repeatable, schema-conformant data. |
+| Support | Explain the limits of the assessment and its unavailable states. |
+
+- As a driver, I want the dashboard to analyse my selected vehicle's recorded telemetry automatically so that I do not have to start a Health Check.
+- As a driver, I want recommendations ranked by urgency so that I know what to follow up first.
+- As a driver, I want a clear message when the data is missing, partial, or the analysis is unavailable so that I am never told the vehicle is healthy without evidence.
+- As a Business Owner, I want the widget to say it is an informational telemetry analysis so that it is not mistaken for a diagnosis or for service health.
+
+#### Scope
+
+- Remove the Health Check action from the dashboard's Quick Insights section. The other Quick Insight actions stay.
+- A dedicated, clearly labeled Vehicle Health Check widget or section, distinct from the general AI chat response area.
+- Automatic start of a health analysis for the initially selected vehicle and for every change of the selected vehicle, using the selected vehicle identifier and only that vehicle's stored telemetry.
+- A visible loading state, and a result bound to the vehicle it was requested for.
+- A readable successful assessment: an overall status or assessment, telemetry-backed findings where the data permits, and prioritized immediate recommendations.
+- Distinct no-data, incomplete-data and analysis-unavailable states.
+- Preservation of the general AI question-and-answer capability and the other Quick Insight actions.
+
+#### Out of scope
+
+- Diagnosing faults, guaranteeing roadworthiness, or giving emergency or safety-critical instructions.
+- Changes to frontend acquisition, local persistence, synchronization, the InfluxDB record schema (FR-PROD-014), vehicle-profile definitions, or CAN transport.
+- A new telemetry ingestion contract.
+- Changes to vehicle selection behavior beyond starting the health analysis.
+- Replacing the free-form AI chat.
+- Cross-vehicle comparison and fleet-level health analysis.
+- Presenting `/api/v1/telemetry/health` (service health) as vehicle health.
+- Persisting, caching, or historically trending health assessments.
+- ISO 26262 compliance, an ASIL, and on-road safety claims.
+
+#### Functional requirements
+
+| ID | Requirement | Source trace | Owner |
+| --- | --- | --- | --- |
+| FR-R2-001 | The dashboard SHALL NOT offer a Health Check action in its Quick Insights section, and SHALL keep the other Quick Insight actions available. | AC 1 | Developer |
+| FR-R2-002 | The dashboard SHALL contain a dedicated, clearly labeled Vehicle Health Check widget or section that is distinct from the general AI chat response area. | AC 2 | Developer / UX |
+| FR-R2-003 | When the dashboard has an initially selected vehicle, it SHALL start a health analysis for that vehicle automatically, with no Quick Insight click, typed question or other user action. | AC 3 | Developer |
+| FR-R2-004 | When the user changes the selected vehicle, the dashboard SHALL start a health analysis for the newly selected vehicle and update the widget for that selection. | AC 4 | Developer |
+| FR-R2-005 | A health analysis SHALL use the selected vehicle identifier and only stored telemetry associated with that vehicle. The displayed result SHALL identify, or be associated with, the selected vehicle. | AC 5 | Developer / Architect |
+| FR-R2-006 | While an analysis is in progress, the widget SHALL visibly state that vehicle telemetry is being analysed and SHALL NOT present a prior vehicle's result as the current selection's assessment. | AC 6 | Developer |
+| FR-R2-007 | For sufficient stored telemetry and a successful analysis, the widget SHALL present a readable overall health assessment, telemetry-backed findings where the data permits, and immediate recommendations, in user-understandable language. | AC 7 | Developer |
+| FR-R2-008 | When the analysis identifies anomalies or concerns, the widget SHALL prioritise the recommendations so that more urgent follow-up is distinguishable from lower-priority monitoring or maintenance suggestions. | AC 8 | Developer / UX |
+| FR-R2-009 | When the selected vehicle has no stored telemetry usable for analysis, the widget SHALL state that an assessment cannot yet be produced because vehicle data is insufficient, and SHALL NOT show a healthy result or recommendations. | AC 9 | Developer |
+| FR-R2-010 | When the telemetry is partial or insufficient for a complete assessment, the widget SHALL identify the assessment as limited or incomplete and distinguish available findings from unavailable conclusions. | AC 10 | Developer |
+| FR-R2-011 | When telemetry is accessible but the AI analysis service, model provider or health-analysis request is unavailable or fails, the widget SHALL show a clear, non-diagnostic unavailable or error state. | AC 11 | Developer |
+| FR-R2-012 | When the user selects another vehicle before an earlier analysis completes, the widget SHALL display only the outcome that belongs to the currently selected vehicle, whatever the order in which the requests complete. | AC 12 | Developer |
+| FR-R2-013 | The widget title, status and error messages SHALL describe the result as vehicle telemetry health analysis and SHALL NOT be conflated with application, backend, database or service health. | AC 13 | Developer / UX |
+| FR-R2-014 | The general AI question-and-answer capability, the other Quick Insight actions, the vehicle selector and the telemetry display SHALL remain usable while the health analysis is loading, unavailable or failed. | AC 1, 11; Scope (preserve) | Developer / Tester |
+
+#### Non-functional and safety requirements
+
+| ID | Requirement | Source trace | Owner |
+| --- | --- | --- | --- |
+| NFR-R2-001 | The assessment SHALL be informational only. It SHALL NOT diagnose a fault, guarantee roadworthiness, replace a qualified technician, or give emergency or safety-critical instructions, and the widget SHALL say so. No ISO 26262 or ASIL claim is made. | Business description; Out of scope; AC 11, 13 | Proxy PO / Developer |
+| NFR-R2-002 | The widget SHALL NOT show a healthy or reassuring result, or any recommendation, that is not backed by stored telemetry of the selected vehicle. A failed, empty or unanalysable request SHALL NOT be displayed as an assessment. | AC 9, 10, 11 | Developer / Tester |
+| NFR-R2-003 | The capability SHALL use telemetry as the backend already stores it. It SHALL NOT change the InfluxDB record schema, the vehicle profiles, the frontend, the synchronization path, or CAN transport, and SHALL NOT introduce a new ingestion contract. | Out of scope | Architect |
+| NFR-R2-004 | Assessments SHALL NOT be persisted, cached, or trended. Each automatic trigger is an independent analysis. | Out of scope | Architect |
+| NFR-R2-005 | User-visible unavailable and error messages SHALL be understandable and SHALL NOT expose internal exception text. | AC 11 (conservative reading, assumption A-R2-004) | Developer |
+| NFR-R2-006 | Verification data SHALL follow the single telemetry schema (FR-PROD-014): SimHub data read by the frontend and written by its uploader for integration evidence, and in-code mocks that follow the schema for unit tests. No hand-written telemetry data files. | Repository constraint (FR-PROD-014) | Tester |
+| NFR-R2-007 | The dashboard and telemetry access SHALL remain available when the AI service is unavailable. | Existing FR-PROD-004 | Developer / Tester |
+
+#### User-visible states and data boundaries
+
+| State | Required behavior |
+| --- | --- |
+| No vehicle selected | No analysis starts. The widget shows that no vehicle is selected. It shows no assessment. |
+| Analysing | The widget states that the selected vehicle's telemetry is being analysed. No earlier vehicle's result is shown as current. |
+| Assessment | The widget shows the selected vehicle, the overall assessment, telemetry-backed findings, prioritised recommendations, and the informational, non-diagnostic notice. |
+| Limited / incomplete | The widget marks the assessment as limited or incomplete. It separates available findings from conclusions that cannot be drawn. |
+| Insufficient data | The widget states that an assessment cannot yet be produced because there is insufficient vehicle data. It shows no healthy status and no recommendations. |
+| Analysis unavailable | The widget shows a clear, non-diagnostic unavailable or error state. The rest of the dashboard stays usable. |
+
+Only stored telemetry of the selected vehicle is analysed. The result is shown to the user and is not retained. The AI analysis is an optional consumer of stored telemetry. Telemetry reaches the backend only through the frontend synchronization path, which is still open (DG-R1-005). This requirement does not change that path. Unavailable data is never presented as current or healthy.
+
+#### Acceptance criteria
+
+The ACs below correspond one to one with the supplied criteria (AC-R2-00n is source criterion n).
+
+| ID | Given | When | Then | Owner | Planned evidence |
+| --- | --- | --- | --- | --- | --- |
+| AC-R2-001 | The dashboard is displayed | The user views the Quick Insights actions | No Health Check action is available there, and the other Quick Insight actions (Last Trip, Anomalies, Battery, Coolant, Fuel, MIL/DTC, Trip Stats) remain available | Developer | Template/rendering test; platform check of the served page |
+| AC-R2-002 | The dashboard has a selected vehicle | The page is rendered | A dedicated, clearly labeled Vehicle Health Check widget or section exists, distinct from the AI chat response area | Developer | Template/rendering test; platform check of the served page |
+| AC-R2-003 | The dashboard loads with a selected vehicle | The initial selection is available | A health assessment request for that vehicle starts with no click, typed question or other action | Developer | Browser-level or script-level test of the page load |
+| AC-R2-004 | The dashboard shows vehicle A | The user selects vehicle B | A health assessment request for vehicle B starts and the widget updates for B | Developer | Browser-level or script-level test |
+| AC-R2-005 | Stored telemetry exists for two or more vehicles | An assessment is requested for one vehicle | Only that vehicle's telemetry is used, and the result identifies or is associated with that vehicle | Developer / Tester | Backend test with two-vehicle mock data; SimHub-sourced two-vehicle check; platform check |
+| AC-R2-006 | A request is in progress | The user views the widget | It states that vehicle telemetry is being analysed and shows no prior vehicle's result as the current assessment | Developer | Browser-level or script-level test |
+| AC-R2-007 | Sufficient telemetry and a successful AI analysis | The analysis completes | The widget shows a readable overall assessment, user-understandable findings, and immediate recommendations | Developer / Tester | Rendering test with a successful result; SimHub-sourced check |
+| AC-R2-008 | The analysis identifies anomalies or concerns | The assessment is displayed | The recommendations are prioritised and an urgent follow-up is distinguishable from lower-priority monitoring or maintenance | Developer / Tester | Rendering test with a multi-priority result; SimHub-sourced anomaly check |
+| AC-R2-009 | The selected vehicle has no stored telemetry usable for analysis | The automatic health check runs | The widget states that an assessment cannot yet be produced because vehicle data is insufficient, and shows no healthy result and no recommendations | Developer / Tester | Backend and rendering tests; platform check |
+| AC-R2-010 | The telemetry is partial or insufficient for a complete assessment | The automatic health check runs | The widget marks the assessment as limited or incomplete and separates available findings from unavailable conclusions | Developer / Tester | Backend and rendering tests with partial mock data |
+| AC-R2-011 | Telemetry is accessible but the AI service, model provider or request is unavailable or fails | The automatic health check runs | The widget shows a clear, non-diagnostic unavailable or error state. The telemetry display, vehicle selector, AI chat and non-health Quick Insights remain usable | Developer / Tester | Fault-injection test (model failure) |
+| AC-R2-012 | The user selects another vehicle before an earlier analysis completes | Earlier and later requests complete in either order | Only the outcome of the currently selected vehicle is displayed | Developer / Tester | Out-of-order completion test |
+| AC-R2-013 | The widget presents an assessment or an error | The user reads its title, status and messages | It is described as vehicle telemetry health analysis and not as application, backend, database or service health | Developer / Proxy PO | Wording review and rendering test |
+
+#### Edge cases and failure states
+
+| ID | Condition | Required behavior |
+| --- | --- | --- |
+| EC-R2-001 | The dashboard has no selectable vehicle | No analysis starts. The widget shows the no-vehicle-selected state and never shows an assessment. |
+| EC-R2-002 | Rapid selection changes, or a later request completes before an earlier one | Only the outcome of the currently selected vehicle is displayed. A superseded outcome is discarded. |
+| EC-R2-003 | The AI service or model provider fails, times out, or answers with an error | The widget shows the unavailable state. The failure text is never shown as an assessment. |
+| EC-R2-004 | The stored telemetry cannot be read | The widget shows the unavailable state. It never shows a healthy result (assumption A-R2-003). |
+| EC-R2-005 | The AI response cannot be presented as a readable assessment | The widget shows the unavailable state, not a partial or made-up assessment. |
+| EC-R2-006 | The analysis finds no anomalies in sufficient telemetry | The widget may show a favourable assessment, labelled as an informational telemetry analysis, with recommendations only where the data supports them. |
+| EC-R2-007 | The user asks the same vehicle's health in the AI chat | The chat behaves as today and the widget is not affected. |
+| EC-R2-008 | The analysis takes a long time | The widget keeps showing the analysing state. The rest of the dashboard stays usable. The time limit is open (DG-R2-004). |
+
+#### Dependencies and design gates
+
+| ID | Decision or dependency | Status | Owner | Effect if unresolved |
+| --- | --- | --- | --- | --- |
+| DG-R2-001 | Contract between the backend and the dashboard for the health assessment: how overall status, findings, priority, selected vehicle, and the outcomes success, limited, insufficient data and unavailable are carried so that they are distinguishable. | Open. No design is selected by this specification. | Architect | Stories R2-S03 and R2-S04 cannot be accepted. |
+| DG-R2-002 | Definition of "usable", "sufficient" and "incomplete" telemetry: the minimum signals, the data window and whether the age of the data counts. | Open | Business Owner + Proxy PO | The boundary between AC-R2-009, AC-R2-010 and AC-R2-007 cannot be tested. R2-S04 cannot be accepted. |
+| DG-R2-003 | Presentation vocabulary: the overall status labels or scale, the priority levels, and the exact wording of the non-diagnostic notice. | Open | Proxy PO + UX owner | AC-R2-007, AC-R2-008 and AC-R2-013 have no agreed wording to verify. |
+| DG-R2-004 | Time limit after which a running analysis is shown as unavailable, and the load and cost policy for an automatic AI request on every selection (rate limiting, repeated selections). | Open | Architect + Business Owner | EC-R2-008 cannot be closed. Automatic requests may put unbounded load on the model provider. Caching remains out of scope. |
+| DG-R1-005 | Frontend-to-backend synchronization contract (from Req. 1). | Open; not changed by this requirement | Architect | Real telemetry reaches the dashboard only through the existing manual upload. Evidence uses SimHub-sourced data (NFR-R2-006). |
+
+#### Assumptions and known limitations
+
+- **A-R2-001.** The dashboard in scope is the existing backend web dashboard (`backend/src/main/resources/templates/dashboard.html`, served at `/`). The Flutter frontend is not changed.
+- **A-R2-002.** The ticket says "widget or section" and does not fix a position. The placement is a UX decision within this scope. The widget remains distinct from the AI chat response area.
+- **A-R2-003.** The ticket does not say what happens when the stored telemetry itself cannot be read. The conservative reading is the unavailable state, never a healthy result.
+- **A-R2-004.** The ticket asks for a "clear non-diagnostic unavailable/error state". The conservative reading is that no internal exception text is shown to the user.
+- **A-R2-005.** The ticket requires an automatic start on the initial selection and on a change of the selection. Re-selecting the already selected vehicle is not a change, and this specification adds no requirement for it.
+- **A-R2-006.** The ticket does not define the order or granularity of "prioritized" recommendations. The number of levels is left to DG-R2-003.
+- The AI output is advisory and depends on the model. Smaller models may not produce well-structured output (`AI_CONTEXT.md`, Known Issues). Isolation and the unavailable states must therefore be enforced by the product and tested, not assumed from the model.
+- The assessment is not stored, so each visit and each selection triggers a new AI request (DG-R2-004).
+- No safety certification or ASIL claim is made.
+
+#### Implementation baseline (code evidence, 2026-12-05)
+
+The repository already contains part of the supporting capability. The table is evidence for planning, **not** acceptance. No tests were run while writing this baseline.
+
+| Area | Baseline | Evidence | Remaining gap |
+| --- | --- | --- | --- |
+| Manual Health Check action | Present; must be removed | `dashboard.html` Quick Insights section: `askQuestion('How is my vehicle health overall?')` shows the answer in the general AI response area | Removal and the dedicated widget (AC-R2-001, 002) |
+| Selection and initial load | Partial | `vehicle-select` with `updateVehicle()` and a `DOMContentLoaded` handler call `loadLatest()` only | No health request on initial selection or on change (AC-R2-003, 004) |
+| Health analysis endpoint | Partial | `GET /api/v1/insights/{vehicleId}/health` (`InsightsController.getHealthAnalysis`); `VehicleInsightsService.analyzeVehicleHealth` asks for a 1-10 rating with recommendations; `InsightsControllerTest`, `VehicleInsightsServiceTest` | It returns free text with no structure for status, priority or vehicle. Prioritisation, the limited and insufficient-data outcomes and the loading binding are not defined (DG-R2-001/002/003). |
+| Failure handling | Gap | `VehicleInsightsService.askAboutVehicle` catches every exception and returns the text "I'm unable to analyze your vehicle data right now. Error: <exception message>" as a normal answer | A failure is indistinguishable from an assessment and exposes the exception text (AC-R2-011, NFR-R2-002, NFR-R2-005) |
+| Vehicle isolation | Partial | The vehicle identifier is passed in the prompt, and the AI uses `TelemetryTools` to query InfluxDB | No test proves that only the selected vehicle's telemetry is used (AC-R2-005) |
+| Service health endpoint | Present, must not be presented as vehicle health | `GET /api/v1/telemetry/health` (`TelemetryController`) | Wording boundary (AC-R2-013) |
+| Dashboard tests | Minimal | `DashboardControllerTest` checks the template name and the vehicles in the model | No test of the page content or script behavior |
+
+#### Traceability and planned verification
+
+| Source criterion | Specification IDs | Evidence / accountable role |
+| --- | --- | --- |
+| 1 | FR-R2-001, FR-R2-014, AC-R2-001 | Rendering test and platform check: Developer |
+| 2 | FR-R2-002, AC-R2-002 | Rendering test and platform check: Developer/UX |
+| 3 | FR-R2-003, AC-R2-003 | Page-load test: Developer |
+| 4 | FR-R2-004, AC-R2-004 | Selection-change test: Developer |
+| 5 | FR-R2-005, NFR-R2-006, AC-R2-005 | Two-vehicle isolation test and SimHub-sourced check: Developer/Tester |
+| 6 | FR-R2-006, AC-R2-006 | Loading-state test: Developer |
+| 7 | FR-R2-007, DG-R2-001, DG-R2-003, AC-R2-007 | Successful-result rendering test: Developer/Tester |
+| 8 | FR-R2-008, DG-R2-003, AC-R2-008 | Priority rendering test: Developer/Tester |
+| 9 | FR-R2-009, NFR-R2-002, DG-R2-002, EC-R2-001, AC-R2-009 | Insufficient-data tests and platform check: Developer/Tester |
+| 10 | FR-R2-010, NFR-R2-002, DG-R2-002, AC-R2-010 | Limited-assessment tests: Developer/Tester |
+| 11 | FR-R2-011, FR-R2-014, NFR-R2-002, NFR-R2-005, NFR-R2-007, EC-R2-003/004/005, AC-R2-011 | Fault-injection test: Developer/Tester |
+| 12 | FR-R2-012, EC-R2-002, AC-R2-012 | Out-of-order completion test: Developer/Tester |
+| 13 | FR-R2-013, NFR-R2-001, DG-R2-003, AC-R2-013 | Wording review: Proxy PO/Developer |
+| Business description (informational only) | NFR-R2-001, NFR-R2-003, NFR-R2-004 | Review of widget wording and of the scope boundary: Proxy PO/Architect |
+| Scope (preserve chat and other Quick Insights) | FR-R2-014, EC-R2-007 | Regression tests: Developer/Tester |
+
+#### Approval record
+
+Approval accepts the scope, gates, assumptions and planned evidence for Jira decomposition. It does not approve unresolved design gates or certify a release.
+
+- [ ] Proxy Product Owner approval for Jira work-item decomposition
+- Approver name: _pending_ · Date: _pending_ · Decision/comments: _pending_
+
+### Jira work items
+
+**Status:** Draft. Pending Proxy Product Owner approval. The synchronization workflow creates the items after this document is approved and merged to the default branch.  
+**Source:** the Specification section above (Jira `KAN-14`) · **Tracker:** Jira only. The requirement, its Feature, and its Stories all live in Jira. This document is the reviewed source the synchronization reads.
+
+#### Batch summary and sizing
+
+The capability is one Feature with five independently reviewable Stories (**21 proposed story points**). Estimates, labels, priority names, issue types, hierarchy and custom fields must be confirmed in the target Jira project before creation. The open design gates (DG-R2-001 to DG-R2-004) are blockers on the Stories they affect and get no placeholder implementation Story.
+
+| ID | Type | Summary | Points | Priority | Delivery status | Dependencies / blockers |
+| --- | --- | --- | ---: | --- | --- | --- |
+| R2-FEATURE | Feature equivalent | Automatic vehicle-specific AI health check | — | High | In Progress | Gates DG-R2-001/002/003/004 |
+| R2-S01 | Story | Replace the Health Check Quick Insight with a Vehicle Health Check widget | 3 | High | To Do | DG-R2-003 for wording |
+| R2-S02 | Story | Start the health analysis automatically and bind the result to the selected vehicle | 5 | High | To Do | R2-S01 |
+| R2-S03 | Story | Present a readable, vehicle-specific assessment with prioritized recommendations | 5 | High | In Progress | R2-S01, R2-S02, DG-R2-001, DG-R2-003 |
+| R2-S04 | Story | Show insufficient-data, limited and analysis-unavailable states | 5 | High | To Do | R2-S02, R2-S03, DG-R2-001, DG-R2-002, DG-R2-004 |
+| R2-S05 | Story | Verify the automatic health check with SimHub-sourced data and record the evidence | 3 | Medium | To Do | R2-S01 to S04 |
+
+The **Delivery status** column follows the code baseline in the Specification ("Implementation baseline"). It is based on evidence, not on an acceptance decision. Stories are the working element: each one records what is done and what remains. `sync_jira_work_items.py` reads this column (`To Do`, `In Progress`, `Done`) and moves each issue forward to that status through the project's permitted workflow transitions. It never moves an issue backward. On every run it reuses items it already created (matched by idempotency label) and creates only the missing ones. It never edits a reused item's text.
+
+#### Jira field mapping manifest
+
+| Field | Proposed value | Creation rule |
+| --- | --- | --- |
+| Project | `<JIRA_PROJECT_KEY>` (requirement issue `KAN-14`) | Confirm the target project. |
+| Types | `<FEATURE_TYPE>`, `<STORY_TYPE>` | Confirm create metadata; use project equivalents if needed. |
+| Parent | `parent` field: each Story → `R2-FEATURE` | The plan is rejected if a Story has another parent or the create metadata has no `parent` field. |
+| Priority | High/Medium | Map only to confirmed Jira values. |
+| Estimate | Story points above | Confirm the field ID and scale; record it if unavailable. |
+| Labels | `vlogger`, `req-2`, `dashboard`, `ai-health` | Use only project-permitted labels. |
+| Requirement issue | `KAN-14` (source ID `req-2`) | Every item carries the idempotency label `jira-sync-req-2-<source-id>`. |
+| Component, fix version, assignee | No proposed override | Use project defaults unless required. Role ownership in this draft is not an account ID. |
+| Status | Delivery status column | Applied after creation through workflow transitions, forward only. A missing permitted transition fails the run instead of being skipped. |
+| Relationships | Requirement `KAN-14` ← `R2-FEATURE` (issue link); `R2-FEATURE` ← five Stories (`parent`); story dependencies above as issue links | The synchronization rejects a plan that departs from this hierarchy. Open design gates stay in descriptions unless approved Jira decision items back them. |
+
+#### R2-FEATURE — Automatic vehicle-specific AI health check
+
+**Priority:** High · **Labels:** proposed `vlogger`, `req-2`, `dashboard`, `ai-health`  
+**Delivery status:** In Progress. R2-S03 is in progress because a health analysis endpoint exists (`GET /api/v1/insights/{vehicleId}/health`). The dedicated widget, the automatic trigger and the distinct states are not in code. The other Stories are to do, as listed in the batch table.
+
+**Description:** Replace the manual Health Check Quick Insight on the web dashboard with a dedicated Vehicle Health Check widget. It starts an AI-assisted analysis of the selected vehicle's stored telemetry by itself, on the initial selection and on every change. It shows the analysis in progress, a readable assessment with prioritised recommendations, and distinct insufficient-data, limited and unavailable states. The result is informational, is not a diagnosis, and is not service health. The AI chat and the other Quick Insights are preserved.
+
+**Scope and traceability:** FR-R2-001 to 014; NFR-R2-001 to 007; AC-R2-001 to 013; EC-R2-001 to 008. Excludes diagnosis and safety instructions, changes to acquisition, persistence, synchronization, the record schema and CAN transport, cross-vehicle analysis, and persistence or caching of assessments.
+
+**Acceptance criteria**
+- [ ] Executed child-story evidence covers AC-R2-001 through AC-R2-013.
+- [ ] The widget never shows a healthy result or recommendations that the selected vehicle's stored telemetry does not support.
+- [ ] Open gates DG-R2-001 to DG-R2-004 are visible Jira blockers, not hidden assumptions.
+
+#### Stories
+
+##### R2-S01 — Replace the Health Check Quick Insight with a Vehicle Health Check widget
+
+**Points:** 3 · **Priority:** High · **Labels:** proposed `dashboard`, `ux`, `ai-health`  
+**Traceability:** FR-R2-001/002/013/014; NFR-R2-001; AC-R2-001/002/013.  
+**Delivery status:** To Do. The Health Check button is still present in the Quick Insights section (`dashboard.html`, `askQuestion('How is my vehicle health overall?')`) and no dedicated widget exists. `DashboardControllerTest` checks only the template name and the vehicles in the model.
+
+**Description:** Remove the Health Check action from Quick Insights, keep the other actions, and add a dedicated Vehicle Health Check widget or section, labeled as a vehicle telemetry health analysis. It is distinct from the AI chat response area and carries the informational, non-diagnostic notice. The empty chat hint no longer sends the user to a Health Check button for this purpose.
+
+**Acceptance criteria**
+- [ ] The Quick Insights section has no Health Check action, and the Last Trip, Anomalies, Battery, Coolant, Fuel, MIL/DTC and Trip Stats actions remain and behave as before.
+- [ ] The page contains a dedicated, clearly labeled Vehicle Health Check widget or section that is separate from the AI chat response area.
+- [ ] The widget title, status and notice describe a vehicle telemetry health analysis that is informational and not a diagnosis, and none of them refers to application, backend, database or service health.
+- [ ] The AI chat and the other Quick Insights still work.
+
+**Platform acceptance criteria**
+- [ ] The dashboard page served at `/` has no Health Check Quick Insight action and contains a section labeled Vehicle Health Check.
+
+**Verification:** rendering or template test that fails if the button returns or the widget is removed; wording review by the Proxy PO. **Owner:** Developer/UX. **Gate:** DG-R2-003 for the final wording.
+
+##### R2-S02 — Start the health analysis automatically and bind the result to the selected vehicle
+
+**Points:** 5 · **Priority:** High · **Labels:** proposed `dashboard`, `ai-health`, `selection`  
+**Traceability:** FR-R2-003/004/006/012; EC-R2-001/002; AC-R2-003/004/006/012.  
+**Delivery status:** To Do. The vehicle selector calls `updateVehicle()`, and the page load calls `loadLatest()`, only for the latest readings. Nothing starts a health request, and no loading state or race handling exists for one.
+
+**Description:** Start a health analysis for the initially selected vehicle when the page loads and for every change of the selected vehicle, with no user action. Show the analysing state, never show a prior vehicle's result as the current one, and apply only the outcome that belongs to the currently selected vehicle when requests finish in any order. With no selectable vehicle, start nothing and show the no-vehicle state.
+
+**Acceptance criteria**
+- [ ] When the dashboard loads with a selected vehicle, a health request for that vehicle starts with no click, typed question or other action.
+- [ ] When the user selects another vehicle, a health request for the new vehicle starts and the widget updates for it.
+- [ ] While a request runs, the widget states that vehicle telemetry is being analysed and shows no earlier vehicle's result as the current assessment.
+- [ ] When requests for different vehicles finish in either order, only the outcome of the currently selected vehicle is displayed.
+- [ ] With no selectable vehicle, no request starts and the widget shows that no vehicle is selected.
+
+**Verification:** script-level or browser-level tests for initial load, change, loading state and out-of-order completion. **Owner:** Developer/Tester. **Dependency:** R2-S01.
+
+##### R2-S03 — Present a readable, vehicle-specific assessment with prioritized recommendations
+
+**Points:** 5 · **Priority:** High · **Labels:** proposed `dashboard`, `backend`, `ai-health`  
+**Traceability:** FR-R2-005/007/008; NFR-R2-001/002/003/004/006; AC-R2-005/007/008.  
+**Delivery status:** In Progress. Already in code: `GET /api/v1/insights/{vehicleId}/health` and `VehicleInsightsService.analyzeVehicleHealth`, which asks for a health rating with recommendations. The AI tools query InfluxDB for the vehicle named in the prompt. They are covered by `InsightsControllerTest` and `VehicleInsightsServiceTest`. Remaining: a result that carries an overall status, telemetry-backed findings, prioritised recommendations and the vehicle it belongs to in a form the widget can show (DG-R2-001, DG-R2-003); a test that only the selected vehicle's telemetry is used; and the readable presentation in the widget.
+
+**Description:** For a vehicle with sufficient stored telemetry and a successful analysis, show in the widget the selected vehicle, a readable overall assessment, telemetry-backed findings and immediate recommendations. Prioritise the recommendations so urgent follow-up is distinct from monitoring or maintenance. Use only that vehicle's stored telemetry and keep the language free of diagnosis or safety instructions. No new ingestion contract, schema change, persistence or caching.
+
+**Acceptance criteria**
+- [ ] With stored telemetry for two or more vehicles, the analysis for one vehicle uses only that vehicle's telemetry, and the displayed result identifies or is associated with that vehicle.
+- [ ] A successful analysis of sufficient telemetry shows a readable overall assessment and immediate recommendations in user-understandable language.
+- [ ] When the analysis identifies concerns, the recommendations are prioritised so urgent follow-up is distinguishable from lower-priority monitoring or maintenance.
+- [ ] The assessment contains no diagnosis, roadworthiness guarantee, or emergency or safety-critical instruction.
+- [ ] The result is not persisted, cached or trended.
+
+**Platform acceptance criteria**
+- [ ] A health-analysis request for a vehicle identifier returns a response that identifies that same vehicle identifier.
+
+**Verification:** backend tests with two-vehicle mock data that follow the telemetry schema (FR-PROD-014); rendering test with a multi-priority result; wording review. **Owner:** Developer/Tester. **Dependencies:** R2-S01, R2-S02. **Blockers:** DG-R2-001, DG-R2-003.
+
+##### R2-S04 — Show insufficient-data, limited and analysis-unavailable states
+
+**Points:** 5 · **Priority:** High · **Labels:** proposed `dashboard`, `resilience`, `ai-health`  
+**Traceability:** FR-R2-009/010/011/014; NFR-R2-002/005/007; EC-R2-003/004/005/008; AC-R2-009/010/011.  
+**Delivery status:** To Do. `VehicleInsightsService.askAboutVehicle` returns "I'm unable to analyze your vehicle data right now. Error: <exception message>" as a normal answer, so a failure is indistinguishable from an assessment and exposes the exception text. There is no insufficient-data or limited-assessment outcome.
+
+**Description:** Give the widget three distinct, honest states: insufficient data (nothing usable, so no healthy result and no recommendations), limited or incomplete (available findings separated from unavailable conclusions), and analysis unavailable (AI service, model provider or request failed, or the result cannot be shown as an assessment). A failure is never shown as an assessment, and no internal error text is shown. The vehicle selector, telemetry display, AI chat and non-health Quick Insights stay usable in every state.
+
+**Acceptance criteria**
+- [ ] A vehicle with no usable stored telemetry shows that an assessment cannot yet be produced because vehicle data is insufficient, with no healthy status and no recommendations.
+- [ ] A vehicle with partial telemetry shows the assessment as limited or incomplete and separates available findings from unavailable conclusions.
+- [ ] When the AI service, model provider or request fails or is unavailable, the widget shows a clear, non-diagnostic unavailable state, and the failure text is never shown as an assessment.
+- [ ] The unavailable state shows no internal exception text.
+- [ ] In each of these states the telemetry display, vehicle selector, AI chat and non-health Quick Insights remain usable.
+
+**Platform acceptance criteria**
+- [ ] A health-analysis request for a vehicle identifier with no stored telemetry returns an insufficient-data outcome that is distinguishable from a successful assessment and contains no recommendations.
+
+**Verification:** backend tests for the three outcomes; rendering tests for each state; fault-injection test of a model failure. **Owner:** Developer/Tester. **Dependencies:** R2-S02, R2-S03. **Blockers:** DG-R2-001, DG-R2-002, DG-R2-004.
+
+##### R2-S05 — Verify the automatic health check with SimHub-sourced data and record the evidence
+
+**Points:** 3 · **Priority:** Medium · **Labels:** proposed `test`, `simhub`, `verification`  
+**Traceability:** NFR-R2-006; AC-R2-001 to 013.  
+**Delivery status:** To Do. `backend/test/simhub-e2e.sh`, `verify-backend.sh` and `verify-insights.sh` exist for the SimHub-to-InfluxDB path. There is no procedure or evidence record for the automatic health check.
+
+**Description:** Provide one repeatable procedure that exercises the automatic health check end to end on data produced by SimHub through the frontend acquisition and upload path, for at least two vehicles, and record the executed result. Cover isolation, the three non-success states, rapid selection changes, and the preserved dashboard functions. Record the known limitations.
+
+**Acceptance criteria**
+- [ ] A committed, versioned procedure covers the automatic start on the initial selection and on a change, two-vehicle isolation, insufficient-data, limited and unavailable states, and a rapid selection change.
+- [ ] The test data comes only from a SimHub simulator through the frontend path, or from in-code mocks that follow the telemetry schema, with no hand-written telemetry files.
+- [ ] An executed evidence record states the environment, application version, vehicles, checks, results and known limitations, and does not report an unexecuted check as passed.
+
+**Verification:** committed procedure and an executed record. **Owner:** Tester. **Dependencies:** R2-S01 to S04.
+
+#### Safe Jira execution
+
+The `sync` job of the GitHub workflow creates the items after this requirement is approved and merged. It reads the Jira schema at run time using repository secrets. No credential belongs in this file, and no issue is to be created or transitioned by hand (JI-1 to JI-6).
+
+#### Approval record
+
+- [ ] Proxy Product Owner approves this Jira batch for creation.
+- Approver: _pending_ · Date: _pending_ · Jira schema checked: by the workflow at run time · Creation/verification evidence: the workflow log after merge
