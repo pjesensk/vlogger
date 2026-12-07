@@ -18,7 +18,8 @@ spring:
       chat:
         options:
           model: ${SPRING_AI_OPENAI_CHAT_OPTIONS_MODEL:gpt-4}
-          temperature: 0.3
+          # claude-sonnet-5-5 via LiteLLM only accepts temperature=1; override via env for other models
+          temperature: ${SPRING_AI_OPENAI_CHAT_OPTIONS_TEMPERATURE:1}
 
   # Thymeleaf (dashboard templates)
   thymeleaf:
