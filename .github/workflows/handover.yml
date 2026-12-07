@@ -10,7 +10,7 @@ name: Handover to GitOps
 #
 # Trigger: workflow_run of CI. It runs from the default branch and only builds the commit CI tested, so a pull request cannot
 # change this workflow. Same-repository, non-draft pull requests only: code from a fork is never built with a write token or
-# deployed. A manual run (workflow_dispatch) with a pull request number re-runs the handover for its current head.
+# deployed. Only pull requests from `agent/*` branches are handed over. A manual run (workflow_dispatch) with a pull request number re-runs the handover for its current head.
 #
 # The Jira ticket: the key in the agent branch name (agent/<key>-<slug>, as implement-story.yml names it), else a
 # `Jira-Issue: <key>` line in the pull request body, else the first key in the title. Without one, the GitOps side works on the
@@ -48,6 +48,7 @@ jobs:
       github.event_name == 'workflow_dispatch'
       || (github.event.workflow_run.conclusion == 'success'
           && github.event.workflow_run.event == 'pull_request'
+          && startsWith(github.event.workflow_run.head_branch, 'agent/')
           && github.event.workflow_run.head_repository.full_name == github.repository)
     permissions:
       contents: read
@@ -75,8 +76,8 @@ jobs:
           import json, os, re, sys
           p = json.loads(sys.argv[1])
           key = re.compile(r"\b([A-Z][A-Z0-9]+-[1-9][0-9]*)\b")
-          if p["state"] != "open" or p["draft"] or p["head"]["repo"]["full_name"] != os.environ["GITHUB_REPOSITORY"]:
-              print("::notice::closed, draft or fork pull request: not handed over", file=sys.stderr)
+          if p["state"] != "open" or p["draft"] or p["head"]["repo"]["full_name"] != os.environ["GITHUB_REPOSITORY"] or not p["head"]["ref"].startswith("agent/"):
+              print("::notice::closed, draft, fork or non-agent/* pull request: not handed over", file=sys.stderr)
               sys.exit(0)
           sha = p["head"]["sha"]
           run_sha = os.environ.get("RUN_SHA") or sha
