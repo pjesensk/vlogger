@@ -26,21 +26,21 @@ flowchart LR
     VERIFY --> DELIVERY[Stories in Jira:<br/>Delivery status applied]
     DELIVERY --> DISPATCH[3a. implement-story.yml<br/>input: one Jira Story or Feature key]
     DISPATCH --> STATE{Jira status}
-    STATE -- "Done, closed or<br/>Ready for Release" --> SKIP[Nothing to implement]
-    STATE -- "To Do, In Progress<br/>or Quality Gate" --> RESOLVE[Resolve Story or Feature and its direct Stories;<br/>validate jira-sync labels and statuses;<br/>move included issues to In Progress]
+    STATE -- "Done or closed" --> SKIP[Nothing to implement]
+    STATE -- "To Do, In Progress,<br/>Quality Gate or Ready for Release" --> RESOLVE[Resolve Story or Feature and its direct Stories;<br/>validate jira-sync labels and statuses;<br/>move included issues to In Progress<br/>only when forward]
     RESOLVE --> DEV[Strands developer agent<br/>per open criterion;<br/>a re-run gets the CI failure and the<br/>PR description findings as input]
     DEV --> FIX[Gate fixer, max 5 rounds;<br/>reviewer agent]
     FIX --> AGENTPR[Push agent/&lt;key&gt;-&lt;slug&gt;;<br/>create or update the PR to main<br/>with verification manifest]
     AGENTPR --> COMPLETE{All criteria implemented,<br/>gates green, review approved?}
-    COMPLETE -- No --> DRAFT[Draft PR;<br/>Jira stays In Progress]
-    COMPLETE -- Yes --> QG[Jira: Quality Gate;<br/>PR ready for review]
+    COMPLETE -- No --> DRAFT[Draft PR;<br/>Jira stays at current state]
+    COMPLETE -- Yes --> QG[Jira: Quality Gate when forward;<br/>PR ready for review]
     DRAFT --> RERUN
     QG --> CI[ci.yml on the PR:<br/>component gates, images, compose,<br/>story job re-runs recorded checks]
     CI --> CIRES{CI result}
     CIRES -- Failure --> FAILED[story-status.yml:<br/>issue stays in Quality Gate]
     FAILED --> RERUN[Re-run implement-story.yml<br/>with the same key:<br/>same branch, same PR updated]
     RERUN --> RESOLVE
-    CIRES -- Success --> RFR[story-status.yml ci-result:<br/>Jira: Ready for Release]
+    CIRES -- Success --> RFR[story-status.yml ci-result:<br/>Jira: Ready for Release when from Quality Gate;<br/>otherwise no Jira transition]
     RFR --> HUMAN[Human review and merge to main]
     HUMAN --> DONE[story-status.yml merged:<br/>Jira: Done]
 

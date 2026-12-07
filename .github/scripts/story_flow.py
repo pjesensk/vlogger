@@ -24,16 +24,13 @@ VERIFY_CONTEXT = "software-factory/verify"
 def implementation_refusal(status_name, category):
     """Why implement-story.yml must not work on an issue in this status, or None when it may.
 
-    Closed issues (status category `done` or a closing status name) are never implemented. Ready for Release is
-    refused as well: CI already passed on its pull request, and new commits would invalidate that verification
-    while the status cannot move back to Quality Gate.
+    Closed issues are never implemented. Ready for Release is deliberately allowed as a recovery path for Jira issues
+    whose status was set without a matching implementation PR. The workflow remains forward-only: it does not move the
+    issue back to In Progress or Quality Gate, and the CI status handler leaves Ready for Release unchanged.
     """
     name = (status_name or "").strip().casefold()
     if category == "done" or name in CLOSED_NAMES:
         return f"the issue is {status_name} (closed); nothing is implemented"
-    if name == "ready for release":
-        return ("the issue is Ready for Release: CI passed on its pull request and the pull request awaits merge "
-                "(merging moves it to Done). Re-implementing would invalidate the verified pull request")
     return None
 
 
@@ -61,7 +58,9 @@ def ci_transition(key, jira_status, conclusion, pull, run_head_sha, verify=None)
     if conclusion not in CI_VERDICTS:
         return IGNORE, f"CI concluded '{conclusion}', which is no verdict"
     name = (jira_status or "").strip().casefold()
-    if name in ("ready for release", "done"):
+    if name == "ready for release":
+        return IGNORE, "the issue is already Ready for Release; CI does not change Jira status"
+    if name == "done":
         return IGNORE, f"the issue is already {jira_status}"
     if conclusion != "success":
         return STAY, (f"CI concluded '{conclusion}'; the issue stays {jira_status}. Re-run implement-story.yml with the "

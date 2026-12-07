@@ -5,7 +5,8 @@ name: CI
 # green gate run. Holds no secrets and has read-only permissions (NFR-PROD-008).
 #
 # Documentation, agent skills, workflow automation and requirement-register changes do not alter a built artifact;
-# they are checked by their dedicated workflows. Pull requests containing only those paths do not run CI.
+# they are checked by their dedicated workflows. Pull requests containing only those paths do not run component CI.
+# The story verification job still runs when explicitly dispatched by implement-story.yml, regardless of Jira status.
 # workflow_dispatch lets implement-story.yml start CI on an agent branch when its push started no pull_request run.
 
 on:

@@ -236,7 +236,8 @@ def feature_ci_result(jira, scope, pull, conclusion, head_sha, verify, run_url):
 
 def ci_result(args):
     """After a CI run (or a verify status) on an agent branch: Quality Gate -> Ready for Release when CI passed and, when the
-    GitOps verification is configured, software-factory/verify is success; otherwise the issue stays."""
+    GitOps verification is configured, software-factory/verify is success; otherwise the issue stays. An issue already in
+    Ready for Release still gets CI, but its Jira status is not transitioned or otherwise changed by this handler."""
     key = io.agent_branch_key(args.branch)
     if not key:
         print(f"{args.branch} is not an agent branch; nothing to do")

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Step 3a: implement a Jira Story or a Feature's direct Stories in one pull request.
 
-Flow: read the Jira status (a closed Story, or one Ready for Release, is left alone) -> resolve the Story (Jira label ->
-approved requirement) -> In Progress -> one developer agent per open acceptance criterion -> quality gates with a fixer
+Flow: read the Jira status (a closed Story is left alone; Ready for Release is accepted as a forward-only recovery state) ->
+resolve the Story (Jira label -> approved requirement) -> In Progress when that is a forward transition -> one developer
+agent per open acceptance criterion -> quality gates with a fixer
 agent -> read-only reviewer -> verification manifest and criteria bookkeeping -> commit -> Quality Gate (only when every
 criterion is implemented and tested and the gates pass) -> push and pull request to the default branch. A re-run with the
 same key continues on the branch of the Story's open pull request, updates that pull request, and gives the agents both

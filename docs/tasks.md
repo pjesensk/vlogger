@@ -96,3 +96,4 @@ Delivery tasks for `docs/requirements/requirements.md` Req. 1. Each task maps to
 - [x] T-PROC-022: Add credential-free tests and run workflow validation and quality gates — Verifies: AC-PROD-019/020. Evidence: eight regression tests, register validation and actionlint passed. Full gates: 28/29 passed; the large-file scan flagged the pre-existing untracked slide deck and a binary in the local Python environment.
 - [x] T-PROC-023: Document Feature dispatch and reruns — Verifies: FR-PROD-017.
 - [ ] T-PROC-024: Verify a real Feature run on GitHub and Jira after deployment — Verifies: AC-PROD-019/020.
+- [x] T-PROC-025: Prevent requirement synchronization from selecting Quality Gate or Ready for Release through Jira's shared status category; allow Ready for Release dispatch as a forward-only implementation recovery state and add offline regressions — Verifies: FR-PROD-006, FR-PROD-015, FR-PROD-017. Evidence: exact-status sync and lifecycle regression tests.

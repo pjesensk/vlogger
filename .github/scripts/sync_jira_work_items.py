@@ -326,30 +326,57 @@ def find_issue(jira, label):
     return issues[0]["key"] if issues else None
 
 
-CATEGORY = {"To Do": "new", "In Progress": "indeterminate", "Done": "done"}
-RANK = {"new": 0, "indeterminate": 1, "done": 2}
+STATUS_RANK = {
+    "to do": 0,
+    "backlog": 0,
+    "in progress": 1,
+    "quality gate": 2,
+    "ready for release": 3,
+    "done": 4,
+}
 
 
-def apply_status(jira, key, status):
-    """JI-5: move an issue forward to the documented delivery status; never move it backward."""
-    target = CATEGORY[status]
-    for _ in range(2):
+def apply_status(jira, key, status, newly_created=False):
+    """Move to the documented status using exact Jira statuses, never an ambiguous status category (JI-5).
+
+    Jira groups Quality Gate, Ready for Release and In Progress in the same status category. Selecting a transition by
+    category can therefore skip directly to Ready for Release without implementation or CI evidence. For a just-created
+    issue, either verification status is an invalid Jira workflow default and must fail rather than look synchronized.
+    """
+    target = status.casefold()
+    target_rank = STATUS_RANK[target]
+    for _ in range(3):
         current = jira.request("GET", f"/issue/{key}?fields=status")["fields"]["status"]
-        category = current["statusCategory"]["key"]
-        if RANK.get(category, 0) >= RANK[target]:
+        current_name = current["name"]
+        current_key = current_name.casefold()
+        rank = STATUS_RANK.get(current_key)
+        if rank is None:
+            fail(f"{key} is in the unknown status '{current_name}'; expected one of {', '.join(STATUS_RANK)}")
+        if newly_created and current_key in {"quality gate", "ready for release"}:
+            fail(f"New Jira issue {key} was created in {current_name}; configure the Jira create/default transition to start "
+                 "in To Do or In Progress. Verification statuses require implementation and CI evidence")
+        if rank >= target_rank:
             print(f"{key} is {current['name']}; documented status is {status}")
             return
         transitions = jira.request("GET", f"/issue/{key}/transitions").get("transitions", [])
-        # Prefer a direct move to the target category; otherwise step through In Progress once.
-        step = next((t for t in transitions if t["to"]["statusCategory"]["key"] == target), None) or next(
-            (t for t in transitions if t["to"]["statusCategory"]["key"] == "indeterminate" and RANK[target] > 1), None
-        )
+        # For Done, use In Progress as the only permitted intermediate; never choose Quality Gate or Ready for Release
+        # merely because Jira exposes all three in the same category.
+        has_done = any(t["to"]["name"].casefold() == "done" for t in transitions)
+        if target == "done" and not has_done:
+            if current_key != "to do" and current_key != "backlog":
+                fail(f"{key} cannot be moved from {current_name} to Done: no permitted exact-status transition; "
+                     f"available: {', '.join(t['to']['name'] for t in transitions) or 'none'}")
+            destination = "in progress"
+        else:
+            destination = target
+        step = next((t for t in transitions if t["to"]["name"].casefold() == destination), None)
         if step is None:
-            fail(f"{key} cannot be moved to {status}: no permitted Jira transition from {current['name']}")
+            fail(f"{key} cannot be moved from {current_name} to {status}: no permitted exact-status transition; "
+                 f"available: {', '.join(t['to']['name'] for t in transitions) or 'none'}")
         jira.request("POST", f"/issue/{key}/transitions", {"transition": {"id": step["id"]}})
-        print(f"Transitioned {key}: {current['name']} -> {step['to']['name']}")
+        print(f"Transitioned {key}: {current_name} -> {step['to']['name']}")
     final = jira.request("GET", f"/issue/{key}?fields=status")["fields"]["status"]
-    if RANK.get(final["statusCategory"]["key"], 0) < RANK[target]:
+    if STATUS_RANK.get(final["name"].casefold(), -1) < target_rank:
         fail(f"{key} did not reach {status}; it is {final['name']}")
 
 
@@ -392,6 +419,7 @@ def refresh_issue(jira, key, summary, description, labels, parent_key=None):
 
 def apply_plan(jira, plan, document_id, items, text, title, requirement_key=None):
     keys = {document_id: requirement_key} if requirement_key else {}
+    created = set()
     if requirement_key:
         jira.request("GET", f"/issue/{requirement_key}?fields=summary")  # it must exist; it is never edited
         print(f"Linking to the business requirement {requirement_key}")
@@ -410,6 +438,7 @@ def apply_plan(jira, plan, document_id, items, text, title, requirement_key=None
         if parent_key:
             fields["parent"] = {"key": parent_key}
         keys[source_id] = jira.request("POST", "/issue", {"fields": fields})["key"]
+        created.add(source_id)
         print(f"Created {source_id}: {keys[source_id]}")
     for link in plan["links"]:
         existing = jira.request("GET", f"/issue/{keys[link['source_id']]}?fields=issuelinks")
@@ -421,7 +450,7 @@ def apply_plan(jira, plan, document_id, items, text, title, requirement_key=None
             continue
         jira.request("POST", "/issueLink", {"type": {"id": link["link_type_id"]}, "inwardIssue": {"key": keys[link["source_id"]]}, "outwardIssue": {"key": keys[link["target_source_id"]]}})
     for source_id, (_, status) in items.items():
-        apply_status(jira, keys[source_id], status)
+        apply_status(jira, keys[source_id], status, newly_created=source_id in created)
     for issue in plan["issues"]:
         key = keys[issue["source_id"]]
         result = jira.request("GET", f"/issue/{key}?fields=labels")

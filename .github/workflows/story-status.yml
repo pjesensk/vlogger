@@ -2,7 +2,8 @@ name: Story status
 
 # Step 3b. Moves the Jira issue of an agent pull request (branch agent/<jira-key>-<slug>) after CI and after the merge.
 #   ci-result  workflow_run of CI, completed: Quality Gate -> Ready for Release when CI passed on the current head of
-#              the ready pull request. A failed CI changes nothing: the issue stays in Quality Gate until
+#              the ready pull request. Ready for Release can still run CI during recovery, but no Jira transition is
+#              made from that state. A failed CI changes nothing: the issue stays in Quality Gate until
 #              implement-story.yml is re-run with the same key and CI passes on the updated pull request.
 #   verify-status  status event of software-factory/verify (set by the GitOps pipeline: agents, Argo CD preview, functional
 #              tests): the same move, once CI passed and that status is success. With the repository variable GITOPS_REPO set,

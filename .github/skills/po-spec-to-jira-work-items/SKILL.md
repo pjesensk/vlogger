@@ -19,7 +19,7 @@ Use this skill when acting as Proxy Product Owner or Scrum Master to decompose a
 - JI-2 The batch table is the contract: exactly one Feature row plus one Story row per Story; the planned items equal the table exactly or the plan is rejected.
 - JI-3 Requirement ← Feature (issue link) ← Stories (`parent`); nothing else.
 - JI-4 Every row has an evidence-based Delivery status: `To Do`, `In Progress`, or `Done`.
-- JI-5 Status moves forward only (through `In Progress` when needed) and never backward; no permitted transition fails the run.
+- JI-5 Status moves forward only using exact status transitions, never Jira categories that group `In Progress`, `Quality Gate` and `Ready for Release`. A newly created issue in a verification status fails sync. A `Ready for Release` issue can be dispatched for recovery implementation, but implementation/CI never move it backward; no permitted transition fails the run.
 - JI-6 Re-runs are idempotent and never edit, delete, or re-parent existing items.
 
 Do not bypass these by hand-creating or transitioning issues; fix the batch table instead.

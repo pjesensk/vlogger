@@ -1,8 +1,10 @@
 name: Implement Jira story
 
-# Step 3a. Takes one Jira Story or Feature key. A Feature includes all validated direct child Stories.
-#   - When every criterion is implemented and tested, the issue moves to Quality Gate and a pull request from
-#     agent/<jira-key>-<slug> to the default branch is opened (a draft otherwise).
+# Step 3a. Takes one Jira Story or Feature key. A Feature includes all validated direct child Stories. A Jira Ready for
+# Release status does not block implementation (recovery from an invalid sync/default status); status transitions remain
+# forward-only, so implementation and CI do not move it back to In Progress or Quality Gate.
+#   - When every criterion is implemented and tested, the issue moves to Quality Gate when that is a forward transition,
+#     and a pull request from agent/<jira-key>-<slug> to the default branch is opened (a draft otherwise).
 #   - ci.yml then tests the pull request; story-status.yml moves the issue to Ready for Release when CI passes and to
 #     Done when the pull request is merged.
 #   - If CI fails, the issue stays in Quality Gate. Running this workflow again with the same key continues on the same

@@ -143,7 +143,7 @@ def resolve_feature(requirements, feature_issue, child_issues, *, dispatch=True)
         refusal = story_flow.implementation_refusal(jira_status, category)
         if dispatch and refusal:
             fail(f"Feature child {child['key']} cannot be included: {refusal}")
-        if dispatch and jira_status.casefold() not in {"empty", "backlog", "to do", "in progress", "quality gate"}:
+        if dispatch and jira_status.casefold() not in {"empty", "backlog", "to do", "in progress", "quality gate", "ready for release"}:
             fail(f"Feature child {key} has an unknown status: {jira_status!r}")
         stories.append(story)
     return WorkScope(feature_issue["key"], feature_issue["fields"]["summary"], True, tuple(stories),
