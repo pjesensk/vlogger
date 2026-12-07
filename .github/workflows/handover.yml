@@ -1,6 +1,7 @@
 name: Handover to GitOps
 
-# After CI passed on a pull request: build and push the images the preview runs, then hand the pull request over to the GitOps
+# After CI passed on a pull request: build and push the images the preview runs (the backend and the Flutter web app, both tagged
+# with the pull request head SHA), then hand the pull request over to the GitOps
 # repository, which deploys it with Argo CD, has its agents write and run the functional tests and the deployment change, and
 # reports back (a comment and the commit status software-factory/verify here, a comment on the Jira ticket, a pull request with
 # the chart change in the GitOps repository).
@@ -102,8 +103,9 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          # The preview runs the backend of the pull request head (tag = head SHA, which the GitOps ApplicationSet reads).
+          # The preview runs both of the pull request head (tag = head SHA, which the GitOps ApplicationSet reads for each).
           - { name: backend, context: backend }
+          - { name: web, context: frontend }
     env:
       SHA: ${{ needs.resolve.outputs.sha }}
     steps:
@@ -111,6 +113,20 @@ jobs:
         with:
           ref: ${{ env.SHA }}
           persist-credentials: false
+      # The web image only copies a prebuilt bundle (frontend/Containerfile), so the bundle is built here first, as in
+      # release.yml and ci.yml.
+      - uses: subosito/flutter-action@v2
+        if: matrix.name == 'web'
+        with:
+          # Pinned to the Flutter that resolved frontend/pubspec.lock (see ci.yml). Change it together with the lockfile.
+          flutter-version: '3.44.6'
+          channel: stable
+          cache: true
+      - name: Build the Flutter web bundle
+        if: matrix.name == 'web'
+        # No version argument, as in ci.yml: --build-name takes a release version (X.Y.Z), not a commit; the image label
+        # org.opencontainers.image.revision below records the commit.
+        run: frontend/tool/build_web.sh
       - id: image
         run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vlogger-${{ matrix.name }}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
