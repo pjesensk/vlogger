@@ -183,6 +183,47 @@ jobs:
           digest="$(cat "digests/${{ matrix.name }}.digest")"
           cosign sign --yes "${IMAGE}@${digest}"
 
+  gitops:
+    # vlogger-main in the GitOps repository runs the backend and web images sha-<commit> of main; promote has pushed both.
+    # An apk run builds no web image, so it does not move vlogger-main. Same settings as handover.yml (GITOPS_REPO, APP_ID,
+    # APP_PRIVATE_KEY); without them nothing is dispatched.
+    name: Update vlogger-main in the GitOps repository
+    needs: [version, promote]
+    if: needs.version.outputs.artifact == 'web'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      GOPS: ${{ vars.GITOPS_REPO }}
+      APP_ID: ${{ vars.APP_ID }}
+      APP_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+    steps:
+      - id: configured
+        run: |
+          if [ -z "$APP_ID" ] || [ -z "$APP_KEY" ] || [ -z "$GOPS" ]; then
+            echo "::notice::APP_ID, APP_PRIVATE_KEY or GITOPS_REPO is not set: vlogger-main is not updated."
+          elif [[ ! "$GOPS" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::GITOPS_REPO must be owner/name"; exit 1
+          else
+            { echo "ok=true"; echo "owner=${GOPS%%/*}"; echo "name=${GOPS#*/}"; } >> "$GITHUB_OUTPUT"
+          fi
+      - id: app
+        if: steps.configured.outputs.ok == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ steps.configured.outputs.owner }}
+          repositories: ${{ steps.configured.outputs.name }}
+          permission-contents: write
+      - name: Dispatch vlogger-main-sync
+        if: steps.configured.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          gh api "repos/$GOPS/dispatches" --method POST -f event_type=vlogger-main-sync -f "client_payload[sha]=$GITHUB_SHA"
+          echo "Asked $GOPS to run vlogger-main at ${GITHUB_SHA:0:10}"
+
   apk:
     name: Android APK (debug-signed)
     needs: version
