@@ -709,10 +709,10 @@ The **Delivery status** column follows the code baseline in the Specification ("
 **Description:** Remove the Health Check action from Quick Insights, keep the other actions, and add a dedicated Vehicle Health Check widget or section, labeled as a vehicle telemetry health analysis. It is distinct from the AI chat response area and carries the informational, non-diagnostic notice. The empty chat hint no longer sends the user to a Health Check button for this purpose.
 
 **Acceptance criteria**
-- [ ] The Quick Insights section has no Health Check action, and the Last Trip, Anomalies, Battery, Coolant, Fuel, MIL/DTC and Trip Stats actions remain and behave as before.
-- [ ] The page contains a dedicated, clearly labeled Vehicle Health Check widget or section that is separate from the AI chat response area.
+- [x] The Quick Insights section has no Health Check action, and the Last Trip, Anomalies, Battery, Coolant, Fuel, MIL/DTC and Trip Stats actions remain and behave as before.
+- [x] The page contains a dedicated, clearly labeled Vehicle Health Check widget or section that is separate from the AI chat response area.
 - [ ] The widget title, status and notice describe a vehicle telemetry health analysis that is informational and not a diagnosis, and none of them refers to application, backend, database or service health.
-- [ ] The AI chat and the other Quick Insights still work.
+- [x] The AI chat and the other Quick Insights still work.
 
 **Platform acceptance criteria**
 - [ ] The dashboard page served at `/` has no Health Check Quick Insight action and contains a section labeled Vehicle Health Check.
@@ -728,11 +728,11 @@ The **Delivery status** column follows the code baseline in the Specification ("
 **Description:** Start a health analysis for the initially selected vehicle when the page loads and for every change of the selected vehicle, with no user action. Show the analysing state, never show a prior vehicle's result as the current one, and apply only the outcome that belongs to the currently selected vehicle when requests finish in any order. With no selectable vehicle, start nothing and show the no-vehicle state.
 
 **Acceptance criteria**
-- [ ] When the dashboard loads with a selected vehicle, a health request for that vehicle starts with no click, typed question or other action.
-- [ ] When the user selects another vehicle, a health request for the new vehicle starts and the widget updates for it.
-- [ ] While a request runs, the widget states that vehicle telemetry is being analysed and shows no earlier vehicle's result as the current assessment.
+- [x] When the dashboard loads with a selected vehicle, a health request for that vehicle starts with no click, typed question or other action.
+- [x] When the user selects another vehicle, a health request for the new vehicle starts and the widget updates for it.
+- [x] While a request runs, the widget states that vehicle telemetry is being analysed and shows no earlier vehicle's result as the current assessment.
 - [ ] When requests for different vehicles finish in either order, only the outcome of the currently selected vehicle is displayed.
-- [ ] With no selectable vehicle, no request starts and the widget shows that no vehicle is selected.
+- [x] With no selectable vehicle, no request starts and the widget shows that no vehicle is selected.
 
 **Verification:** script-level or browser-level tests for initial load, change, loading state and out-of-order completion. **Owner:** Developer/Tester. **Dependency:** R2-S01.
 
@@ -749,7 +749,7 @@ The **Delivery status** column follows the code baseline in the Specification ("
 - [ ] A successful analysis of sufficient telemetry shows a readable overall assessment and immediate recommendations in user-understandable language.
 - [ ] When the analysis identifies concerns, the recommendations are prioritised so urgent follow-up is distinguishable from lower-priority monitoring or maintenance.
 - [ ] The assessment contains no diagnosis, roadworthiness guarantee, or emergency or safety-critical instruction.
-- [ ] The result is not persisted, cached or trended.
+- [x] The result is not persisted, cached or trended.
 
 **Platform acceptance criteria**
 - [ ] A health-analysis request for a vehicle identifier returns a response that identifies that same vehicle identifier.
@@ -786,7 +786,7 @@ The **Delivery status** column follows the code baseline in the Specification ("
 
 **Acceptance criteria**
 - [ ] A committed, versioned procedure covers the automatic start on the initial selection and on a change, two-vehicle isolation, insufficient-data, limited and unavailable states, and a rapid selection change.
-- [ ] The test data comes only from a SimHub simulator through the frontend path, or from in-code mocks that follow the telemetry schema, with no hand-written telemetry files.
+- [x] The test data comes only from a SimHub simulator through the frontend path, or from in-code mocks that follow the telemetry schema, with no hand-written telemetry files.
 - [ ] An executed evidence record states the environment, application version, vehicles, checks, results and known limitations, and does not report an unexecuted check as passed.
 
 **Verification:** committed procedure and an executed record. **Owner:** Tester. **Dependencies:** R2-S01 to S04.

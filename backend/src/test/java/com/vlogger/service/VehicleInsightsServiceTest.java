@@ -12,6 +12,7 @@ import org.springframework.ai.chat.client.ChatClient;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -123,6 +124,29 @@ class VehicleInsightsServiceTest {
         // Assert
         assertThat(result).isEqualTo(expectedResponse);
         verify(chatClient).prompt();
+    }
+
+    @Test
+    @DisplayName("each health analysis invokes the model independently, including after failure")
+    void healthAnalysisDoesNotReusePriorResults() {
+        when(chatClient.prompt()).thenReturn(requestSpec);
+        when(requestSpec.user(anyString())).thenReturn(requestSpec);
+        when(requestSpec.call()).thenReturn(callResponseSpec);
+        when(callResponseSpec.content())
+                .thenReturn("first synthetic assessment")
+                .thenThrow(new IllegalStateException("Model offline"))
+                .thenReturn("fresh synthetic assessment");
+
+        assertThat(service.analyzeVehicleHealth("bmw_m140i")).isEqualTo("first synthetic assessment");
+        assertThat(service.analyzeVehicleHealth("bmw_m140i")).contains("unable to analyze");
+        assertThat(service.analyzeVehicleHealth("bmw_m140i")).isEqualTo("fresh synthetic assessment");
+
+        verify(chatClient, times(3)).prompt();
+        verify(requestSpec, times(3)).call();
+        var prompts = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(requestSpec, times(3)).user(prompts.capture());
+        assertThat(prompts.getAllValues()).allSatisfy(prompt ->
+                assertThat(prompt).doesNotContain("first synthetic assessment", "fresh synthetic assessment"));
     }
 
     @Test
