@@ -207,7 +207,7 @@ def verify_state(github, head_sha):
 def lifecycle_feature(github, jira, key, pull, requirements, issue):
     """Bind the immutable PR head's scope to live Jira before any writes."""
     fields = issue["fields"]
-    if (fields.get("issuetype") or {}).get("name", "").casefold() != "feature":
+    if not common.is_feature_issue(issue):
         return None
     scope = common.resolve_scope(Path(requirements), jira, key, {**issue, "key": key}, dispatch=False)
     manifest = io.read_manifest(github, scope.manifest_id, pull["head"]["sha"])

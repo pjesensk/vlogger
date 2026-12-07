@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 3a: implement a Jira Story or a Feature's direct Stories in one pull request.
+"""Step 3a: implement a Jira Story or an Epic's direct Stories in one pull request.
 
 Flow: read the Jira status (a closed Story is left alone; Ready for Release is accepted as a forward-only recovery state) ->
 resolve the Story (Jira label -> approved requirement) -> In Progress when that is a forward transition -> one developer
@@ -228,7 +228,7 @@ def load_architecture(root, document_id):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--story", required=True, help="Jira Story or Feature issue key (VL-12) or number (12)")
+    parser.add_argument("--story", required=True, help="Jira Story or Epic (Feature) issue key (VL-12) or number (12)")
     parser.add_argument("--requirements", default="docs/requirements")
     parser.add_argument("--base", default="main", help="branch the pull request targets")
     parser.add_argument("--root", default=".", help="repository checkout")

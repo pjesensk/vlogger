@@ -1,6 +1,6 @@
 name: Implement Jira story
 
-# Step 3a. Takes one Jira Story or Feature key. A Feature includes all validated direct child Stories. A Jira Ready for
+# Step 3a. Takes one Jira Story or Epic (the project's Feature equivalent) key. An Epic includes all validated direct child Stories. A Jira Ready for
 # Release status does not block implementation (recovery from an invalid sync/default status); status transitions remain
 # forward-only, so implementation and CI do not move it back to In Progress or Quality Gate.
 #   - When every criterion is implemented and tested, the issue moves to Quality Gate when that is a forward transition,
@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       story_key:
-        description: Jira Story or Feature key (for example VL-12) or number (12)
+        description: Jira Story or Epic (Feature) key (for example VL-12) or number (12)
         required: true
         type: string
 

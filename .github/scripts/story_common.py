@@ -15,6 +15,13 @@ import sync_jira_work_items as sync
 import story_flow
 
 fail = sync.fail
+FEATURE_ISSUE_TYPES = {"feature", "epic"}
+
+
+def is_feature_issue(issue):
+    """Return whether Jira uses this issue as the feature-level work scope."""
+    issue_type = (issue.get("fields", {}).get("issuetype") or {}).get("name", "").casefold()
+    return issue_type in FEATURE_ISSUE_TYPES
 
 
 @dataclass(frozen=True)
@@ -157,8 +164,8 @@ def resolve_scope(requirements, jira, key, issue, *, dispatch=True):
     if issue_type == "story":
         story = resolve_story(requirements, fields.get("labels", []))
         return WorkScope(key, fields["summary"], False, (story,), ({**issue, "key": key},))
-    if issue_type != "feature":
-        fail(f"{key} has Jira issue type '{(fields.get('issuetype') or {}).get('name', 'unknown')}'; expected Story or Feature")
+    if issue_type not in FEATURE_ISSUE_TYPES:
+        fail(f"{key} has Jira issue type '{(fields.get('issuetype') or {}).get('name', 'unknown')}'; expected Story or Epic (Feature)")
     children, token, tokens = [], None, set()
     while True:
         payload = {"jql": f'parent = "{key}"', "fields": ["summary", "issuetype", "parent", "labels", "status"], "maxResults": 100}
