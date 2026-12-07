@@ -67,6 +67,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+          cache: gradle
       - uses: subosito/flutter-action@v2
         if: matrix.component == 'flutter'
         with:
@@ -191,6 +192,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+          cache: gradle
       - uses: subosito/flutter-action@v2
         with:
           # Pinned to the Flutter that resolved frontend/pubspec.lock: the locked analyzer 7.x (riverpod_generator 2.x)
