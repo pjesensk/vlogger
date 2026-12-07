@@ -62,9 +62,12 @@ def run_gate(root, component):
 
 def develop(root, workspace, skill_text, context, criterion):
     """One developer agent for one criterion; every proposed check is re-run here, with repair rounds."""
-    worker = agents.new_agent(skill_text, agents.sandbox_tools(workspace))
     prompt = f"{context}\n\nIMPLEMENT ONLY THIS ACCEPTANCE CRITERION: {criterion.id}: {criterion.text}\n\nReply with only the JSON object from your instructions."
-    report = agents.ask_json(worker, prompt, REPORT_KEYS)
+    try:
+        worker = agents.new_agent(skill_text, agents.sandbox_tools(workspace))
+        report = agents.ask_json(worker, prompt, REPORT_KEYS)
+    except RuntimeError as error:
+        return {"id": criterion.id, "status": "blocked", "summary": "Developer agent unavailable", "reason": str(error)}
     for attempt in range(MAX_REPAIR_ROUNDS + 1):
         report["id"] = criterion.id
         if report["status"] != "implemented":
@@ -84,7 +87,10 @@ def develop(root, workspace, skill_text, context, criterion):
         if attempt == MAX_REPAIR_ROUNDS:
             return {"id": criterion.id, "status": "blocked", "summary": report.get("summary", ""),
                     "reason": "Checks did not pass after repair attempts: " + failures[0][:400]}
-        report = agents.ask_json(worker, "These checks failed. Fix the code or the checks and reply with the same JSON object:\n" + "\n---\n".join(failures)[:8000], REPORT_KEYS)
+        try:
+            report = agents.ask_json(worker, "These checks failed. Fix the code or the checks and reply with the same JSON object:\n" + "\n---\n".join(failures)[:8000], REPORT_KEYS)
+        except RuntimeError as error:
+            return {"id": criterion.id, "status": "blocked", "summary": "Developer agent unavailable", "reason": str(error)}
     return report
 
 
@@ -99,9 +105,14 @@ def pass_gates(root, base, workspace, skill_text, context):
             results[component] = {"exit_code": code, "rounds": round_number, "tail": tail}
             if code == 0 or round_number == MAX_FIX_ROUNDS:
                 break
-            fixer = fixer or agents.new_agent(skill_text, agents.sandbox_tools(workspace))
-            fixer(f"{context}\n\nThe quality gate './quality-gates.sh {component}' failed. Fix the root cause without weakening any gate, "
-                  f"suppressing warnings or deleting tests. Output tail:\n{tail}")
+            try:
+                fixer = fixer or agents.new_agent(skill_text, agents.sandbox_tools(workspace))
+                agents.ask(fixer, f"{context}\n\nThe quality gate './quality-gates.sh {component}' failed. Fix the root cause without weakening any gate, "
+                           f"suppressing warnings or deleting tests. Output tail:\n{tail}")
+            except RuntimeError as error:
+                results[component]["agent_error"] = str(error)
+                print(f"Quality gate fixer unavailable for {component}: {error}", flush=True)
+                break
     return all(r["exit_code"] == 0 for r in results.values()), results
 
 
@@ -109,13 +120,16 @@ def review(root, base, skill_text, feedback=""):
     """Read-only review of the whole pull-request diff; on a re-run it also judges the earlier findings."""
     io.git(root, "add", "-A")
     diff = io.git(root, "diff", "--cached", merge_base(root, base))[:DIFF_LIMIT]
-    reviewer = agents.new_agent(skill_text, agents.sandbox_tools(agents.Workspace(root), write=False))
     prompt = 'Review this diff against the safety and quality rules. Reply with only JSON: {"verdict": "approve"|"concerns", "findings": ["..."]}.'
     if feedback:
         prompt += ("\n\nAn earlier run of this pull request recorded the findings below. For each MAJOR or MINOR finding, check the "
                    "diff and state in `findings` whether it is resolved; an unresolved MAJOR finding means the verdict is "
                    "\"concerns\".\n\nEARLIER FINDINGS:\n" + feedback)
-    return agents.ask_json(reviewer, prompt + "\n\nDIFF:\n" + diff, ("verdict", "findings"))
+    try:
+        reviewer = agents.new_agent(skill_text, agents.sandbox_tools(agents.Workspace(root), write=False))
+        return agents.ask_json(reviewer, prompt + "\n\nDIFF:\n" + diff, ("verdict", "findings"))
+    except RuntimeError as error:
+        return {"verdict": "concerns", "findings": [f"Review agent unavailable: {error}"]}
 
 
 def write_manifest(root, scope, key, criteria_by_story, reports_by_story):
@@ -153,7 +167,11 @@ def record_progress(stories, reports_by_story, url, done):
 def pull_request_body(key, scope, reports_by_story, gates, review_report, url, complete):
     rows = "\n".join(f"| {story.story_id} | {r['id']} | {r['status']} | {str(r.get('summary') or r.get('reason', '')).replace('|', '/')[:200]} |"
                       for story in scope.stories for r in reports_by_story[story.story_id])
-    gate_rows = "\n".join(f"- `{name}`: {'passed' if g['exit_code'] == 0 else 'FAILED'} after {g['rounds']} fix round(s)" for name, g in gates.items()) or "- no component changed"
+    gate_rows = "\n".join(
+        f"- `{name}`: {'passed' if g['exit_code'] == 0 else 'FAILED'} after {g['rounds']} fix round(s)"
+        + (f"; fixer unavailable: {g['agent_error']}" if g.get("agent_error") else "")
+        for name, g in gates.items()
+    ) or "- no component changed"
     findings = "\n".join(f"- {finding}" for finding in review_report["findings"]) or "- none"
     tickets = f"{key} and its child Stories" if scope.feature else key
     state = (f"Every included Story criterion is implemented and tested. {tickets}: Quality Gate after publication, "

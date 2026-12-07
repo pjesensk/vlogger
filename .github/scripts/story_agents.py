@@ -179,9 +179,19 @@ def new_agent(system_prompt, tools):
     return Agent(model=model(), system_prompt=system_prompt, tools=tools, callback_handler=None)
 
 
+def ask(worker, prompt):
+    """Invoke an agent while turning provider failures into safe workflow errors."""
+    try:
+        return worker(prompt)
+    except Exception as error:
+        raise RuntimeError(
+            f"LLM agent invocation failed ({type(error).__name__}). Check LLM_URL, LLM_MODEL and provider permissions."
+        ) from error
+
+
 def ask_json(worker, prompt, required):
     """Ask an agent for a JSON report; one corrective follow-up when the answer is not usable."""
-    response = worker(prompt)
+    response = ask(worker, prompt)
     for attempt in range(2):
         try:
             report = policy.extract_object(response)
@@ -192,7 +202,7 @@ def ask_json(worker, prompt, required):
         except RuntimeError as error:
             if attempt:
                 fail(f"Agent did not return a usable report: {error}")
-            response = worker(f"Your last answer was not usable ({error}). Reply with only the JSON object described before.")
+            response = ask(worker, f"Your last answer was not usable ({error}). Reply with only the JSON object described before.")
 
 
 def skill(root, name):
