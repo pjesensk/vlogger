@@ -58,6 +58,17 @@ def requirement_sections(path):
     return result
 
 
+def select_requirement_sections(sections, requirement_key):
+    """Return the one section marked with requirement_key, rejecting missing or duplicate exact matches."""
+    requirement_key = requirement_key.strip()
+    if not requirement_key:
+        fail("--requirement must be a non-empty Jira requirement key such as KAN-14")
+    selected = [section for section in sections if register.jira_requirement_key(section[2]) == requirement_key]
+    if len(selected) != 1:
+        fail(f"Expected exactly one requirement section marked '{requirement_key}', found {len(selected)}")
+    return selected
+
+
 STATUSES = ("To Do", "In Progress", "Done")
 
 
@@ -432,12 +443,16 @@ def check_section(document_id, title, text):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--requirements", default="docs/requirements", help="Markdown file or directory of requirement documents")
+    parser.add_argument("--requirement", help="synchronize or validate only the section with this exact Jira requirement key")
     parser.add_argument("--validate", action="store_true", help="check the structure only; no Jira or LLM access")
     args = parser.parse_args()
     # The register on the default branch is approved by the merge commit that last changed it, so every section is
     # synchronized as it is now. Re-running is safe: items are reused by idempotency label and status only moves forward.
     sections = []
-    for document_id, title, text in requirement_sections(args.requirements):
+    source_sections = requirement_sections(args.requirements)
+    if args.requirement is not None:
+        source_sections = select_requirement_sections(source_sections, args.requirement)
+    for document_id, title, text in source_sections:
         check_section(document_id, title, text)
         sections.append((document_id, title, text, backlog_items(text), register.jira_requirement_key(text)))
         print(f"Section: {title}")

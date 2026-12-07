@@ -28,7 +28,7 @@ on:
           - draft
           - sync
       requirement_key:
-        description: Jira business requirement key (for example VL-3) or number (3); required for action draft, ignored for sync
+        description: Jira business requirement key (for example KAN-14); required for draft and optionally selects one exact requirement for sync
         required: false
         type: string
   push:
@@ -109,6 +109,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Run requirement-sync regression tests
+        run: python3 -m unittest discover --start-directory .github/scripts --pattern 'test_*.py'
       - name: Validate the structure of the register
         run: python3 .github/scripts/sync_jira_work_items.py --validate
 
@@ -127,6 +129,7 @@ jobs:
       LLM_URL: ${{ secrets.LLM_URL }}
       LLM_TOKEN: ${{ secrets.LLM_TOKEN }}
       LLM_MODEL: ${{ vars.LLM_MODEL }}
+      REQUIREMENT_KEY: ${{ inputs.requirement_key }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -141,4 +144,9 @@ jobs:
       - name: Record the approving commit
         run: git log -1 --format='Register approved by %an <%ae> on %aI in %h %s' -- docs/requirements
       - name: Synchronize the register to Jira
-        run: python3 .github/scripts/sync_jira_work_items.py
+        run: |
+          if [ -n "$REQUIREMENT_KEY" ]; then
+            python3 .github/scripts/sync_jira_work_items.py --requirement "$REQUIREMENT_KEY"
+          else
+            python3 .github/scripts/sync_jira_work_items.py
+          fi
