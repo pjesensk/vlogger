@@ -129,7 +129,9 @@ jobs:
           labels: org.opencontainers.image.revision=${{ env.SHA }}
           provenance: false
           cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          # The cache only speeds the build up: when GitHub refuses the write (a workflow_run token has no writable cache scope),
+          # the image must still be pushed, so a failed cache export is ignored.
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }},ignore-error=true
 
   dispatch:
     name: Hand over to the GitOps repository
