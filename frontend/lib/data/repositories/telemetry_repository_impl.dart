@@ -447,8 +447,9 @@ class TelemetryRepositoryImpl implements TelemetryRepository {
 
     try {
       await _database.insertReadingsBatch(toWrite);
-    } catch (_) {
+    } catch (e) {
       // On failure, re-add to buffer for next attempt
+      print('[Telemetry] DB write of ${toWrite.length} readings failed: $e');
       _writeBuffer.insertAll(0, toWrite);
     }
   }

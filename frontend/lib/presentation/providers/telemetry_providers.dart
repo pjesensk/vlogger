@@ -439,6 +439,14 @@ class UploadController extends StateNotifier<UploadState> {
         return false;
       },
       (readings) async {
+        if (readings.isEmpty) {
+          // The uploader treats an empty list as success and sends nothing: that must not look like a sync.
+          state = state.copyWith(
+            isUploading: false,
+            error: 'No readings stored for this session — nothing uploaded',
+          );
+          return false;
+        }
         final success = await _uploader.uploadReadings(
           vehicleId: vehicleId,
           readings: readings,
