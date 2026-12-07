@@ -440,9 +440,6 @@
                     <i class="fa-solid fa-bolt"></i> Quick Insights
                 </div>
                 <div class="vl-card-body d-flex flex-wrap gap-2">
-                    <button class="quick-btn" onclick="askQuestion('How is my vehicle health overall?')">
-                        <i class="fa-solid fa-heart-pulse"></i> Health Check
-                    </button>
                     <button class="quick-btn" onclick="askQuestion('Provide me insights to my last car travel')">
                         <i class="fa-solid fa-road"></i> Last Trip
                     </button>
@@ -486,6 +483,12 @@
 
         <!-- Right Column -->
         <div class="col-lg-8 col-xl-9">
+
+            <!-- Vehicle Health Check: status and notice wording awaits DG-R2-003. -->
+            <section class="vl-card mb-4" id="vehicle-health-check" aria-labelledby="vehicle-health-check-title">
+                <h2 class="vl-card-header mb-0" id="vehicle-health-check-title">Vehicle Health Check</h2>
+                <p class="vl-card-body mb-0" id="vehicle-health-selection" aria-live="polite"></p>
+            </section>
 
             <!-- AI Chat Card -->
             <div class="vl-card vl-card--insight mb-4">
@@ -531,6 +534,7 @@
     }
 
     function updateVehicle() {
+        startHealthAnalysis();
         loadLatest();
     }
 
@@ -659,11 +663,32 @@
         return (h + m + s).trim() || '< 1m';
     }
 
-    // Auto-load on page ready
-    document.addEventListener('DOMContentLoaded', () => {
-        if (getVehicleId()) {
-            loadLatest();
+    function startHealthAnalysis() {
+        const vehicleId = getVehicleId();
+        if (!vehicleId) {
+            document.getElementById('vehicle-health-selection').textContent = 'No vehicle is selected.';
+            return;
         }
+
+        // Replace the whole state region synchronously so no prior assessment remains current.
+        document.getElementById('vehicle-health-selection').textContent =
+            `Vehicle telemetry is being analysed for ${vehicleId}.`;
+
+        // Result presentation awaits the approved contract and vocabulary (DG-R2-001/003).
+        // Do not present the existing unvalidated model text as an assessment.
+        fetch(`/api/v1/insights/${encodeURIComponent(vehicleId)}/health`, {cache: 'no-store'})
+            .then(response => {
+                if (!response.ok) throw new Error('Health request failed');
+            })
+            .catch(() => {
+                console.warn('Vehicle telemetry analysis request failed.');
+            });
+    }
+
+    // Auto-load independent requests on page ready; neither waits for the other.
+    document.addEventListener('DOMContentLoaded', () => {
+        startHealthAnalysis();
+        loadLatest();
     });
 </script>
 

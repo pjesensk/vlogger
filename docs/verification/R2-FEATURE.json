@@ -1,0 +1,279 @@
+{
+  "feature": "R2-FEATURE",
+  "jira": "KAN-15",
+  "stories": [
+    {
+      "story": "R2-S01",
+      "jira": "KAN-16",
+      "acceptance": [
+        {
+          "id": "R2-S01-AC1",
+          "text": "The Quick Insights section has no Health Check action, and the Last Trip, Anomalies, Battery, Coolant, Fuel, MIL/DTC and Trip Stats actions remain and behave as before.",
+          "status": "implemented",
+          "summary": "Removed only the Health Check Quick Insight button. Preserved all seven other buttons, their labels, and their existing question prompts or Trip Stats handler; shared JavaScript behavior is unchanged. Added rendered-template regression tests with and without vehicles. Both tests failed before the button removal and pass afterward. No gated widget wording was introduced.",
+          "checks": [
+            {
+              "name": "Rendered Quick Insights regression tests",
+              "cwd": "backend",
+              "command": "./gradlew test --tests DashboardQuickInsightsTest"
+            }
+          ]
+        },
+        {
+          "id": "R2-S01-AC2",
+          "text": "The page contains a dedicated, clearly labeled Vehicle Health Check widget or section that is separate from the AI chat response area.",
+          "status": "implemented",
+          "summary": "Added a dedicated, accessible Vehicle Health Check section with a visible heading, outside and before the AI chat card. Rendered-template tests verify its presence and separation from chat with and without vehicle data; both failed before the change and pass afterward. Status and notice wording remain deferred to DG-R2-003; no analysis behavior was added.",
+          "checks": [
+            {
+              "name": "Dedicated health section rendering",
+              "cwd": "backend",
+              "command": "./gradlew test --tests DashboardHealthSectionTest"
+            }
+          ]
+        },
+        {
+          "id": "R2-S01-AC3",
+          "text": "The widget title, status and notice describe a vehicle telemetry health analysis that is informational and not a diagnosis, and none of them refers to application, backend, database or service health.",
+          "status": "blocked",
+          "summary": "The requirement register explicitly leaves DG-R2-003 open. The existing widget has a Vehicle Health Check heading but defers status and notice wording to that gate. No files were changed.",
+          "reason": "DG-R2-003 requires Proxy PO and UX owner approval of presentation vocabulary and the exact non-diagnostic notice. Approved wording is not available, so this criterion cannot be implemented or objectively verified without settling an open design gate."
+        },
+        {
+          "id": "R2-S01-AC4",
+          "text": "The AI chat and the other Quick Insights still work.",
+          "status": "implemented",
+          "summary": "Added regression tests executing the dashboard JavaScript with isolated DOM and network doubles. Verified chat submission, all seven retained Quick Insights, response rendering, blank input, empty responses, offline errors and recovery, and independence from the health section. Existing production behavior required no changes. Confirmed the test fails when the chat handler is removed; restored it and passed the complete backend test suite. Tests require Node.js.",
+          "checks": [
+            {
+              "name": "Dashboard interaction regression",
+              "cwd": "backend",
+              "command": "./gradlew test --tests DashboardInteractionTest"
+            },
+            {
+              "name": "Backend regression suite",
+              "cwd": "backend",
+              "command": "./gradlew test"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "story": "R2-S02",
+      "jira": "KAN-17",
+      "acceptance": [
+        {
+          "id": "R2-S02-AC1",
+          "text": "When the dashboard loads with a selected vehicle, a health request for that vehicle starts with no click, typed question or other action.",
+          "status": "implemented",
+          "summary": "Dashboard DOMContentLoaded now starts a health request for the initially selected vehicle independently of telemetry loading, without chat interaction. Requests encode vehicle IDs, bypass browser caching, and handle network/HTTP failures without exposing internal details. Script-level tests prove automatic startup, selection-specific URLs, no request without a selection, and failure handling. Both checks passed. Result rendering and timeout policies remain unchanged pending their design gates.",
+          "checks": [
+            {
+              "name": "Automatic health request on initial load",
+              "cwd": "backend",
+              "command": "./gradlew test --tests DashboardHealthStartupTest"
+            },
+            {
+              "name": "Backend regression tests",
+              "cwd": "backend",
+              "command": "./gradlew test"
+            }
+          ]
+        },
+        {
+          "id": "R2-S02-AC2",
+          "text": "When the user selects another vehicle, a health request for the new vehicle starts and the widget updates for it.",
+          "status": "implemented",
+          "summary": "Vehicle selection changes now start a health request for the newly selected vehicle and immediately update the widget's selected-vehicle text. Telemetry loading remains independent. Script-level tests exercise the served selector handler, encoded vehicle IDs, widget updates, and HTTP/offline failures without affecting chat controls. The new test failed before implementation; both checks now pass. Assessment rendering remains deferred to the approved-contract work.",
+          "checks": [
+            {
+              "name": "Vehicle selection request and widget update",
+              "cwd": "backend",
+              "command": "./gradlew test --tests DashboardHealthSelectionTest"
+            },
+            {
+              "name": "Dashboard regression tests",
+              "cwd": "backend",
+              "command": "./gradlew test --tests Dashboard*"
+            }
+          ]
+        },
+        {
+          "id": "R2-S02-AC3",
+          "text": "While a request runs, the widget states that vehicle telemetry is being analysed and shows no earlier vehicle's result as the current assessment.",
+          "status": "implemented",
+          "summary": "Health requests now synchronously replace the widget state with a vehicle-specific telemetry analysing message, removing any prior assessment before fetching. New script-level tests prove this on initial load and selection changes, while requests remain pending and after a superseded offline failure. The new test failed before implementation; both listed checks now pass. Result vocabulary and timeout policies remain unchanged.",
+          "checks": [
+            {
+              "name": "Loading state clears prior assessments",
+              "cwd": "backend",
+              "command": "./gradlew test --tests DashboardHealthLoadingTest"
+            },
+            {
+              "name": "Selection association regression",
+              "cwd": "backend",
+              "command": "./gradlew test --tests DashboardHealthSelectionTest"
+            }
+          ]
+        },
+        {
+          "id": "R2-S02-AC4",
+          "text": "When requests for different vehicles finish in either order, only the outcome of the currently selected vehicle is displayed.",
+          "status": "blocked",
+          "summary": "The dashboard starts health requests but does not consume or display their outcomes; successful responses are deliberately left unrendered pending contract approval. The endpoint still returns unvalidated model text without a vehicle-bound result contract. Race-order tests against the current implementation could only prove that no outcomes are displayed, not that the current vehicle's outcome is displayed. No files were changed.",
+          "reason": "DG-R2-001 remains open: an approved vehicle-bound health-result contract is needed to implement and verify outcome display safely. Result presentation also depends on DG-R2-003 vocabulary approval. A generation guard alone would not satisfy the complete criterion."
+        },
+        {
+          "id": "R2-S02-AC5",
+          "text": "With no selectable vehicle, no request starts and the widget shows that no vehicle is selected.",
+          "status": "implemented",
+          "summary": "An empty vehicle selection now displays \u201cNo vehicle is selected.\u201d on dashboard load and when selection is cleared, without starting any requests. Clearing selection also replaces prior widget content. Updated script-level tests prove these behaviors; the startup test failed before implementation and both checks now pass.",
+          "checks": [
+            {
+              "name": "Empty selection on initial load",
+              "cwd": "backend",
+              "command": "./gradlew test --tests DashboardHealthStartupTest"
+            },
+            {
+              "name": "Cleared selection suppresses requests and replaces prior content",
+              "cwd": "backend",
+              "command": "./gradlew test --tests DashboardHealthSelectionTest"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "story": "R2-S03",
+      "jira": "KAN-18",
+      "acceptance": [
+        {
+          "id": "R2-S03-AC1",
+          "text": "With stored telemetry for two or more vehicles, the analysis for one vehicle uses only that vehicle's telemetry, and the displayed result identifies or is associated with that vehicle.",
+          "status": "blocked",
+          "summary": "Confirmed the requirement register and approved architecture leave the vehicle-bound health-result contract unresolved. The endpoint currently returns model-generated text, and the analysis client exposes telemetry tools with model-supplied vehicle identifiers. Meeting the complete criterion requires an approved response-to-vehicle binding as well as enforced telemetry isolation. No files were changed.",
+          "reason": "DG-R2-001 remains open and explicitly covers how the selected vehicle is carried in the backend/dashboard contract. Approval of that contract and its compatibility approach is required before implementing and verifying the displayed result's vehicle association; architecture approval does not close this gate."
+        },
+        {
+          "id": "R2-S03-AC2",
+          "text": "A successful analysis of sufficient telemetry shows a readable overall assessment and immediate recommendations in user-understandable language.",
+          "status": "blocked",
+          "summary": "The requirement register and approved architecture retain open gates for the assessment contract and presentation vocabulary. Implementing a readable successful-result renderer now would invent unapproved fields and wording. No files were changed or checks run.",
+          "reason": "DG-R2-001 requires approval of the backend-to-dashboard result contract; DG-R2-003 requires approved overall-status labels and informational wording. DG-R2-002 also leaves the sufficient-telemetry boundary undefined, preventing objective verification of the successful-assessment case."
+        },
+        {
+          "id": "R2-S03-AC3",
+          "text": "When the analysis identifies concerns, the recommendations are prioritised so urgent follow-up is distinguishable from lower-priority monitoring or maintenance.",
+          "status": "blocked",
+          "summary": "The requirement register leaves recommendation priority levels and their presentation vocabulary unapproved. The current health service returns free-form model text without a priority contract. Implementing or testing a multi-priority presentation would invent decisions reserved for the open gates. No files were changed or checks run.",
+          "reason": "DG-R2-003 requires Proxy PO and UX approval of priority levels and wording; DG-R2-001 requires Architect approval of how recommendation priorities are carried between backend and dashboard. Both remain open in docs/requirements/requirements.md."
+        },
+        {
+          "id": "R2-S03-AC4",
+          "text": "The assessment contains no diagnosis, roadworthiness guarantee, or emergency or safety-critical instruction.",
+          "status": "blocked",
+          "summary": "The current health analysis returns unvalidated model prose through a shared prompt that includes diagnostic troubleshooting guidance. A prompt-only prohibition cannot prove that assessments exclude diagnosis, roadworthiness guarantees, or emergency and safety-critical instructions. The architecture proposes validated codes mapped to approved text, but its contract and vocabulary remain unresolved. No files were changed or checks run.",
+          "reason": "DG-R2-001 and DG-R2-003 remain open. Implementing the proposed output-validation boundary requires approval of the health-result/model-output contract and permitted presentation vocabulary; these decisions cannot be invented by the implementation agent."
+        },
+        {
+          "id": "R2-S03-AC5",
+          "text": "The result is not persisted, cached or trended.",
+          "status": "implemented",
+          "summary": "Added Cache-Control: no-store to health-analysis responses, complementing the dashboard's existing no-store requests. Confirmed the existing result path has no persistence, cache, or trend storage. Added passing tests for non-storage headers on successful and unavailable results, and independent model calls without reuse of earlier assessments, including after model failure.",
+          "checks": [
+            {
+              "name": "Health response non-storage headers",
+              "cwd": "backend",
+              "command": "./gradlew test --tests InsightsControllerTest"
+            },
+            {
+              "name": "Independent health analyses and failure recovery",
+              "cwd": "backend",
+              "command": "./gradlew test --tests VehicleInsightsServiceTest"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "story": "R2-S04",
+      "jira": "KAN-19",
+      "acceptance": [
+        {
+          "id": "R2-S04-AC1",
+          "text": "A vehicle with no usable stored telemetry shows that an assessment cannot yet be produced because vehicle data is insufficient, with no healthy status and no recommendations.",
+          "status": "blocked",
+          "summary": "Confirmed the criterion and unresolved gates in docs/requirements/requirements.md:589\u2013596 and 759\u2013777. No files changed and no tests run; implementing or testing the insufficient-data boundary would require inventing unapproved rules.",
+          "reason": "DG-R2-002 remains open: Business Owner and Proxy PO must define usable telemetry, including required signals, data window and age rules. DG-R2-001 also remains open: the Architect must approve the backend/dashboard outcome contract. Architecture approval explicitly does not resolve these gates."
+        },
+        {
+          "id": "R2-S04-AC2",
+          "text": "A vehicle with partial telemetry shows the assessment as limited or incomplete and separates available findings from unavailable conclusions.",
+          "status": "blocked",
+          "summary": "Confirmed the partial-telemetry criterion at docs/requirements/requirements.md:769 and open design gates at lines 593\u2013594. No files changed and no tests run; implementing the limited outcome or its boundary tests would require unapproved contract and telemetry-classification decisions.",
+          "reason": "DG-R2-002 requires Business Owner and Proxy PO approval of the signals, data window and age rules defining partial/incomplete versus sufficient telemetry. DG-R2-001 requires Architect approval of the result contract distinguishing limited assessments, available findings and unavailable conclusions. Both remain open; architecture approval explicitly does not resolve them."
+        },
+        {
+          "id": "R2-S04-AC3",
+          "text": "When the AI service, model provider or request fails or is unavailable, the widget shows a clear, non-diagnostic unavailable state, and the failure text is never shown as an assessment.",
+          "status": "blocked",
+          "summary": "Confirmed the criterion at docs/requirements/requirements.md:770 and the open contract gate at line 593. The health service currently returns failures as ordinary answer strings, and the controller returns those strings with HTTP 200. Implementing a distinguishable unavailable outcome and rendering it in the widget requires an approved backend/dashboard contract. No files changed and no tests run.",
+          "reason": "DG-R2-001 remains open: the backend/dashboard contract distinguishing assessments from unavailable outcomes has not been approved. The architecture explicitly leaves response evolution and error/status mapping proposed; implementing them would settle that gate without authorization. DG-R2-004 additionally leaves timeout-based unavailability policy unresolved."
+        },
+        {
+          "id": "R2-S04-AC4",
+          "text": "The unavailable state shows no internal exception text.",
+          "status": "blocked",
+          "summary": "Confirmed the criterion at docs/requirements/requirements.md:771. The service exposes exception messages in ordinary answer strings, while the dashboard has no unavailable-state renderer and deliberately defers result presentation pending contract approval. Removing exception text from shared chat responses alone would not prove this criterion. No files changed and no tests run.",
+          "reason": "DG-R2-001 remains open: the backend/dashboard contract distinguishing unavailable from assessment outcomes is unapproved. The unavailable state required to implement and test this criterion depends on that decision and the blocked R2-S04-AC3."
+        },
+        {
+          "id": "R2-S04-AC5",
+          "text": "In each of these states the telemetry display, vehicle selector, AI chat and non-health Quick Insights remain usable.",
+          "status": "blocked",
+          "summary": "Confirmed the criterion at docs/requirements/requirements.md:772. The dashboard starts telemetry and health requests independently, but has no insufficient-data, limited or unavailable renderer; result presentation is explicitly deferred pending contract approval. Proving control usability in each required state would require those blocked states to exist. No files changed and no tests run.",
+          "reason": "DG-R2-001 remains open: the backend/dashboard outcome contract is unapproved. The state implementations needed for this criterion are blocked under R2-S04-AC1\u2013AC4; DG-R2-002 also leaves the insufficient/limited telemetry boundaries undefined. Implementing substitute states or fixtures would invent an unapproved contract."
+        }
+      ]
+    },
+    {
+      "story": "R2-S05",
+      "jira": "KAN-20",
+      "acceptance": [
+        {
+          "id": "R2-S05-AC1",
+          "text": "A committed, versioned procedure covers the automatic start on the initial selection and on a change, two-vehicle isolation, insufficient-data, limited and unavailable states, and a rapid selection change.",
+          "status": "blocked",
+          "summary": "Reviewed the requirement register, architecture, dashboard implementation and existing SimHub verification script. Initial-selection requests exist, but the dashboard does not render analysis outcomes, and the service still returns free-form model text. A repeatable procedure covering insufficient-data and limited states cannot yet specify approved input conditions and expected results. No files changed.",
+          "reason": "Dependencies R2-S03 and R2-S04 remain incomplete. DG-R2-001 leaves the result contract open; DG-R2-002 leaves usable, sufficient and incomplete telemetry undefined; DG-R2-003 leaves result vocabulary unapproved. These decisions are required to define repeatable state and isolation checks without inventing acceptance expectations."
+        },
+        {
+          "id": "R2-S05-AC2",
+          "text": "The test data comes only from a SimHub simulator through the frontend path, or from in-code mocks that follow the telemetry schema, with no hand-written telemetry files.",
+          "status": "implemented",
+          "summary": "Documented permitted data sources and the existing SimHub-through-frontend path, explicitly distinguishing unit mocks from unexecuted integration evidence. Corrected the shared in-code telemetry fixture to include the gauge field and complete stored record schema, removing fabricated tags. Added a two-vehicle schema regression test, observed it fail before the fix, and passed it afterward. All backend tests passed. No telemetry files were introduced; no SimHub execution is claimed.",
+          "checks": [
+            {
+              "name": "Two-vehicle in-code telemetry schema",
+              "cwd": "backend",
+              "command": "./gradlew test --tests com.vlogger.testutil.TelemetryMockSchemaTest"
+            },
+            {
+              "name": "Backend fixture consumer regressions",
+              "cwd": "backend",
+              "command": "./gradlew test"
+            }
+          ]
+        },
+        {
+          "id": "R2-S05-AC3",
+          "text": "An executed evidence record states the environment, application version, vehicles, checks, results and known limitations, and does not report an unexecuted check as passed.",
+          "status": "blocked",
+          "summary": "Reviewed the requirement register, existing provenance documentation, dashboard and health service. Existing schema-mock results explicitly do not verify the automatic health check end to end. The dashboard starts requests but does not render assessment outcomes, and the service still returns free-form text. No qualifying executed evidence record is available; no files changed or unexecuted checks reported as passed.",
+          "reason": "R2-S05 depends on incomplete R2-S01\u2013S04. Open gates DG-R2-001/002/003/004 leave the result contract, telemetry state boundaries, presentation vocabulary and timeout policy unapproved. These prevent executing and objectively recording the required state checks. A schema-only unit run would not replace the Story's automatic-health-check evidence."
+        }
+      ]
+    }
+  ]
+}

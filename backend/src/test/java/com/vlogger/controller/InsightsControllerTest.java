@@ -52,6 +52,20 @@ class InsightsControllerTest {
     }
 
     @Test
+    @DisplayName("health responses prohibit storage, including unavailable analysis")
+    void healthResponsesAreNotStored() {
+        when(insightsService.analyzeVehicleHealth(VEHICLE_ID))
+                .thenReturn("{\"status\":\"healthy\"}", "I'm unable to analyze your vehicle data right now.");
+
+        ResponseEntity<String> first = controller.getHealthAnalysis(VEHICLE_ID);
+        ResponseEntity<String> second = controller.getHealthAnalysis(VEHICLE_ID);
+
+        assertEquals("no-store", first.getHeaders().getCacheControl());
+        assertEquals("no-store", second.getHeaders().getCacheControl());
+        assertEquals("I'm unable to analyze your vehicle data right now.", second.getBody());
+    }
+
+    @Test
     @DisplayName("getLastTripAnalysis should return trip analysis from LLM")
     void getLastTripAnalysisReturnsAnalysis() {
         when(insightsService.analyzeLastTrip(VEHICLE_ID))

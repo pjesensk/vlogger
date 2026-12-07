@@ -4,6 +4,7 @@ import com.vlogger.model.TripSummary;
 import com.vlogger.service.TelemetryQueryService;
 import com.vlogger.service.VehicleInsightsService;
 import jakarta.validation.constraints.NotBlank;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -48,7 +49,8 @@ public class InsightsController {
     @GetMapping(value = "/{vehicleId}/health", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<String> getHealthAnalysis(@PathVariable String vehicleId) {
         String analysis = insightsService.analyzeVehicleHealth(vehicleId);
-        return ResponseEntity.ok(analysis);
+        // Assessments are request-local: browsers and intermediaries must not retain them.
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(analysis);
     }
 
     /**

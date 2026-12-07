@@ -119,16 +119,15 @@ public final class InfluxTestHelper {
     public static FluxRecord createObdRecord(
             String measurement, String pid, String metricName,
             String unit, double value, Instant time, String vehicleId) {
-        FluxRecord record = mock(FluxRecord.class);
-        when(record.getMeasurement()).thenReturn(measurement);
-        when(record.getTime()).thenReturn(time);
-        when(record.getValue()).thenReturn(value);
-        when(record.getValueByKey("pid")).thenReturn(pid);
-        when(record.getValueByKey("metric_name")).thenReturn(metricName);
-        when(record.getValueByKey("unit")).thenReturn(unit);
-        when(record.getValueByKey("vehicle_id")).thenReturn(vehicleId);
-        when(record.getValueByKey("vehicle_name")).thenReturn(vehicleId);
-        when(record.getValueByKey("session_id")).thenReturn("session_001");
+        FluxRecord record = new FluxRecord(0);
+        record.getValues().put("_measurement", measurement);
+        record.getValues().put("_field", "gauge");
+        record.getValues().put("_value", value);
+        record.getValues().put("_time", time);
+        record.getValues().put("pid", pid);
+        record.getValues().put("metric_name", metricName);
+        record.getValues().put("unit", unit);
+        record.getValues().put("vehicle_id", vehicleId);
         return record;
     }
 
