@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/app_config.dart';
 import '../../data/datasources/bluetooth_ble_datasource_impl.dart';
 import '../../data/datasources/bluetooth_datasource.dart';
 import '../../data/datasources/tcp_elm327_datasource_impl.dart';
+import '../../data/datasources/websocket_elm327_datasource_impl.dart';
 import '../../data/repositories/bluetooth_repository_impl.dart';
 import '../../domain/entities/connection_state.dart';
 import '../../domain/repositories/bluetooth_repository.dart';
@@ -23,7 +25,16 @@ import '../../domain/usecases/discover_devices.dart';
 /// Select the source at build time:
 ///   flutter run --dart-define=ADAPTER_SOURCE=ble   (default, real hardware)
 ///   flutter run --dart-define=ADAPTER_SOURCE=tcp --dart-define=TCP_ADAPTER_ENDPOINT=10.0.2.2:35000
+///
+/// The web build cannot use BLE-over-TCP sockets, so it always uses
+/// [WebSocketElm327DatasourceImpl]: the SimHub simulators the hosting
+/// deployment lists in `/simulators.json`.
 final bluetoothDatasourceProvider = Provider<BluetoothDatasource>((ref) {
+  if (kIsWeb) {
+    final datasource = WebSocketElm327DatasourceImpl(baseUri: Uri.base);
+    ref.onDispose(() => datasource.dispose());
+    return datasource;
+  }
   if (AppConfig.useTcpAdapter) {
     final datasource = TcpElm327DatasourceImpl(
       endpoint: AppConfig.tcpAdapterEndpoint,
