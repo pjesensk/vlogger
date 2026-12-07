@@ -105,6 +105,38 @@ def validate_manifest(manifest, story_id, open_ids, all_ids):
             fail(f"{entry.get('id')} has status '{entry.get('status')}'; expected implemented or blocked")
 
 
+def feature_entries(manifest, feature_id):
+    """Validate Feature manifest identity and return its unique Story-to-Jira entries."""
+    def jira_key(value):
+        return isinstance(value, str) and re.fullmatch(r"[A-Z][A-Z0-9]+-\d+", value)
+
+    if not isinstance(manifest, dict) or set(manifest) != {"feature", "jira", "stories"} or manifest["feature"] != feature_id or not jira_key(manifest["jira"]):
+        fail(f"Invalid Feature manifest for {feature_id}")
+    entries = manifest["stories"]
+    if not isinstance(entries, list) or not entries:
+        fail("Feature manifest must contain at least one child Story")
+    ids, keys = set(), {manifest["jira"]}
+    for item in entries:
+        if (not isinstance(item, dict) or not isinstance(item.get("story"), str) or not item["story"]
+                or not jira_key(item.get("jira")) or item["story"] in ids or item["jira"] in keys):
+            fail("Feature manifest contains an invalid or duplicate child Story or Jira key")
+        ids.add(item["story"])
+        keys.add(item["jira"])
+    return entries
+
+
+def validate_feature_scope(manifest, scope):
+    """Check that a rerun is continuing the exact Jira child scope recorded previously."""
+    entries = feature_entries(manifest, scope.feature_id)
+    if manifest["jira"] != scope.key:
+        fail("Existing Feature PR manifest does not match the requested Feature")
+    recorded = {(item["story"], item["jira"]) for item in entries}
+    actual = {(story.story_id, scope.jira_issues[index + 1]["key"]) for index, story in enumerate(scope.stories)}
+    if recorded != actual:
+        fail("Feature Jira child set changed since the PR manifest was created; refusing to extend or shrink an existing run")
+    return entries
+
+
 def extract_object(response):
     """Parse the JSON object in an agent response, tolerating prose and code fences around it."""
     text = str(response)

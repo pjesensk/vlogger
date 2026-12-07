@@ -4,14 +4,18 @@ name: CI
 # verification. Runs on every pull request and is reused by release.yml (workflow_call) so a release can only follow a
 # green gate run. Holds no secrets and has read-only permissions (NFR-PROD-008).
 #
-# Documentation, agent skills and requirement-register changes do not alter any built artifact; they are checked by
-# requirement-to-jira.yml. A pull request that changes nothing else skips the build jobs but still runs this workflow
-# to a green result (a path filter on the trigger would leave a docs-only Story pull request without any CI run, and
-# its Jira issue could never reach Ready for Release). story-status.yml reads the result of this workflow.
+# Documentation, agent skills, workflow automation and requirement-register changes do not alter a built artifact;
+# they are checked by their dedicated workflows. Pull requests containing only those paths do not run CI.
 # workflow_dispatch lets implement-story.yml start CI on an agent branch when its push started no pull_request run.
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - 'docs/**'
+      - 'agents/**'
+      - '.github/**'
+      - '**/*.md'
   workflow_dispatch:
   workflow_call:
 
@@ -211,5 +215,5 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           base="$(git -C pr merge-base "origin/$DEFAULT_BRANCH" HEAD)"
-          python3 trusted/.github/scripts/verify_story.py test --root pr --requirements docs/requirements \
+          python3 trusted/.github/scripts/verify_story.py test --root pr --requirements docs/requirements --branch "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" \
             --base-sha "$base" --head-sha "$(git -C pr rev-parse HEAD)" --no-gates

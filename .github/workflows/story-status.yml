@@ -57,10 +57,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Move the issue after CI
+      - name: Move Jira work items after CI
         run: >
           python3 .github/scripts/verify_story.py ci-result
           --branch "$BRANCH" --head-sha "$HEAD_SHA" --conclusion "$CONCLUSION" --run-url "$CI_RUN_URL"
+          --requirements docs/requirements
 
   verify-status:
     if: >-
@@ -70,6 +71,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      actions: read
       contents: read
       pull-requests: write
     env:
@@ -122,5 +124,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Move the issue to Done
+      - name: Move Jira work items to Done
         run: python3 .github/scripts/verify_story.py merged --sha "$MERGE_SHA"

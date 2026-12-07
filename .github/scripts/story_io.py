@@ -80,6 +80,18 @@ class GitHub:
         return result.get("data", {})
 
 
+def read_manifest(github, manifest_id, ref):
+    """Read a manifest as data through GitHub's API; never execute PR code in a credentialed job."""
+    path = f"/contents/docs/verification/{manifest_id}.json?ref={ref}"
+    result = github.request("GET", path)
+    if result.get("encoding") != "base64" or not result.get("content"):
+        fail(f"Verification manifest docs/verification/{manifest_id}.json is missing or not base64 encoded")
+    try:
+        return json.loads(base64.b64decode(result["content"]).decode("utf-8"))
+    except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        fail(f"Verification manifest for {manifest_id} is invalid JSON: {error}")
+
+
 def agent_branch_key(ref):
     """Jira key encoded in an agent branch name (`agent/kan-12-some-slug` -> `KAN-12`), or None."""
     match = AGENT_BRANCH.fullmatch(ref or "")

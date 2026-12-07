@@ -24,10 +24,10 @@ flowchart LR
     LINK --> STATUS[Apply Delivery status<br/>forward only: To Do, In Progress, Done]
     STATUS --> VERIFY[Read back issues and verify<br/>labels and links]
     VERIFY --> DELIVERY[Stories in Jira:<br/>Delivery status applied]
-    DELIVERY --> DISPATCH[3a. implement-story.yml<br/>input: Jira Story key]
+    DELIVERY --> DISPATCH[3a. implement-story.yml<br/>input: one Jira Story or Feature key]
     DISPATCH --> STATE{Jira status}
     STATE -- "Done, closed or<br/>Ready for Release" --> SKIP[Nothing to implement]
-    STATE -- "To Do, In Progress<br/>or Quality Gate" --> RESOLVE[Resolve Story by jira-sync label;<br/>Jira to In Progress;<br/>reuse the open agent PR if any]
+    STATE -- "To Do, In Progress<br/>or Quality Gate" --> RESOLVE[Resolve Story or Feature and its direct Stories;<br/>validate jira-sync labels and statuses;<br/>move included issues to In Progress]
     RESOLVE --> DEV[Strands developer agent<br/>per open criterion;<br/>a re-run gets the CI failure and the<br/>PR description findings as input]
     DEV --> FIX[Gate fixer, max 5 rounds;<br/>reviewer agent]
     FIX --> AGENTPR[Push agent/&lt;key&gt;-&lt;slug&gt;;<br/>create or update the PR to main<br/>with verification manifest]
