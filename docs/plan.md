@@ -128,6 +128,13 @@ Solution architecture for Req. 1: `docs/architecture/req-1.md` (Approved by Pavo
 - ADRs (all Proposed, none accepted yet): ADR-req-1-001 stale and capture state derivation; ADR-req-1-002 retention enforcement; ADR-req-1-003 orphaned session recovery; ADR-req-1-004 Android surface; ADR-req-1-005 source transport; ADR-req-1-006 manual upload and sync contract; ADR-req-1-007 predictive insights scope; ADR-req-1-008 verification approach.
 - Open gates: DG-R1-001 (Android surface), DG-R1-002 (source transport), DG-R1-003 (simulator profile and golden readings), DG-R1-004 (retention), DG-R1-005 (synchronization contract), DG-R1-006 (stale threshold), DG-R1-007 (predictive insights scope).
 
+## Req. 2 solution architecture
+
+[Draft solution architecture for Req. 2](architecture/req-2.md) — awaiting named Architect approval.
+
+- Proposed ADRs: ADR-req-2-001 (typed result), ADR-req-2-002 (selection guard), ADR-req-2-003 (evidence classification), ADR-req-2-004 (bounded requests).
+- Open gates: DG-R2-001 (contract), DG-R2-002 (sufficiency), DG-R2-003 (wording), DG-R2-004 (timeout and load), DG-R1-005 (unchanged synchronization dependency).
+
 ## Single Compose file and release pipeline (approved)
 
 Covers FR-PROD-012, FR-PROD-013, NFR-PROD-008 and AC-PROD-011 to AC-PROD-015. This repository builds and publishes versioned artifacts. Cluster manifests stay in the platform/GitOps repository (VLG-REL). The root Compose file is the local reference for the same set of services and images.
