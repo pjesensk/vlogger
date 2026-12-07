@@ -1,9 +1,9 @@
 # Req. 2 — Solution architecture: automatic vehicle-specific AI health check
 
-**Status:** Draft  
-**Requirement:** [Req. 2 — Automatic vehicle-specific AI health check](../requirements/requirements.md#req-2--automatic-vehicle-specific-ai-health-check) (Jira `KAN-14`). [PR #4](https://github.com/pjesensk/vlogger/pull/4) merged into `main` on 2026-12-07 (`dc81923`, specification commit `fc8c8f74`). The merge is specification approval under the repository workflow; the named PR approver was not verified. This does not approve the architecture or resolve design gates.  
-**Architect:** _pending_  
-**Created:** 2026-12-07 · **Last reviewed:** 2026-12-07  
+**Status:** Approved
+**Requirement:** [Req. 2 — Automatic vehicle-specific AI health check](../requirements/requirements.md#req-2--automatic-vehicle-specific-ai-health-check) (Jira `KAN-14`). [PR #4](https://github.com/pjesensk/vlogger/pull/4) merged into `main` on 2026-12-07 (`dc81923`, specification commit `fc8c8f74`). The merge is specification approval under the repository workflow; the named PR approver was not verified. This does not approve the architecture or resolve design gates.
+**Architect:** Peter Butkovic (approved 2026-12-07)
+**Created:** 2026-12-07 · **Last reviewed:** 2026-12-07
 **Repositories:** this monorepo (`backend/`, `frontend/`, `simhub/`, `.github/`) · platform/GitOps repository: not available in this session (cluster statements are assumptions)
 
 ## 1. Change summary
@@ -425,7 +425,9 @@ Coverage: 47/47 inventory IDs have an architecture element or an explicit gate d
 
 ## 12. Approval record
 
-- [ ] Architect approves this solution architecture for decomposition and delivery
-- Architect: _pending_ · Date: _pending_
-- [ ] Proxy PO accepts the specification feedback in section 9
-- Proxy PO: _pending_ · Date: _pending_
+- [x] Architect approves this solution architecture for decomposition and delivery
+- Architect: Peter Butkovic · Date: 2026-12-07
+- [x] Business Owner acknowledges the architecture and delivery impact
+- Business Owner: Ramon Wartala · Date: 2026-12-07
+- [x] Proxy PO accepts the specification feedback in section 9
+- Proxy PO: Pavol Jesensky · Date: 2026-12-07

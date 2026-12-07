@@ -130,7 +130,7 @@ Solution architecture for Req. 1: `docs/architecture/req-1.md` (Approved by Pavo
 
 ## Req. 2 solution architecture
 
-[Draft solution architecture for Req. 2](architecture/req-2.md) — awaiting named Architect approval.
+[Approved solution architecture for Req. 2](architecture/req-2.md) — approved by Peter Butkovic on 2026-12-07; acknowledged by Business Owner Ramon Wartala and Proxy PO Pavol Jesensky.
 
 - Proposed ADRs: ADR-req-2-001 (typed result), ADR-req-2-002 (selection guard), ADR-req-2-003 (evidence classification), ADR-req-2-004 (bounded requests).
 - Open gates: DG-R2-001 (contract), DG-R2-002 (sufficiency), DG-R2-003 (wording), DG-R2-004 (timeout and load), DG-R1-005 (unchanged synchronization dependency).
